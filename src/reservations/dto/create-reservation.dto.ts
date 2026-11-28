@@ -7,10 +7,12 @@ import {
   IsDateString,
   IsIn,
   Length,
+  MaxLength,
 } from 'class-validator';
 import {
   CorreoValido,
   LIMITES,
+  MENSAJES_CAMPOS,
   NombrePersona,
   TelefonoValido,
   TextoMax,
@@ -48,6 +50,8 @@ export class CreateReservationDto {
 
   @Correo()
   @CorreoValido()
+  // La columna es varchar(150): más largo daba el 400 genérico de la base en vez de este mensaje.
+  @MaxLength(150, { message: MENSAJES_CAMPOS.correo })
   clienteEmail: string;
 
   // strict: «2026-02-30» o «99:99» no existen (antes Date los desbordaba a otro día).

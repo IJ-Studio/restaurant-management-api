@@ -186,6 +186,11 @@ describe('DTO de reservaciones (G-04, G-06, canal y listado)', () => {
       numComensales: 2,
     };
     await falla({ ...base, canal: 'admin' }, CreateReservationDto);
+    // H-12: la columna cliente_email es varchar(150).
+    await falla(
+      { ...base, clienteEmail: `${'a'.repeat(140)}@ejemplo.mx` },
+      CreateReservationDto,
+    );
     await falla({ ...base, mesaId: 0 }, CreateReservationDto);
     await falla(
       { ...base, clienteTelefono: '0000000000' },
