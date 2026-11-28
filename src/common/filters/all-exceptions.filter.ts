@@ -98,6 +98,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       };
     }
 
+    // Restricción de exclusión (reservas encimadas en la misma mesa, 2026-11-28-reservaciones-sin-solape).
+    if (pgCode === '23P01') {
+      return {
+        status: HttpStatus.CONFLICT,
+        code: 'CONFLICT',
+        message: 'Se cruza con otra reserva. Elige otra hora u otra mesa.',
+      };
+    }
+
     if (pgCode === '23503') {
       return {
         status: HttpStatus.UNPROCESSABLE_ENTITY,

@@ -263,4 +263,16 @@ describe('AllExceptionsFilter', () => {
     expect(bodyOf(json).message).toBe('Error interno del servidor.');
     log.mockRestore();
   });
+
+  it('23P01 (reservas encimadas) → 409 con alternativa, no 500', () => {
+    const { host, status, json } = createHost();
+    filter.catch(
+      Object.assign(new Error('conflicting key value'), { code: '23P01' }),
+      host,
+    );
+    expect(status).toHaveBeenCalledWith(409);
+    expect(bodyOf(json).message).toBe(
+      'Se cruza con otra reserva. Elige otra hora u otra mesa.',
+    );
+  });
 });
