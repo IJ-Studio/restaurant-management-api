@@ -1,3 +1,4 @@
+import { resumenError } from '../../../common/database/pg-errors';
 import {
   Controller,
   Get,
@@ -49,7 +50,9 @@ export class MetricsController {
     try {
       return await this.dbMetricsService.getCpuMetrics();
     } catch (err) {
-      this.logger.error('Error obteniendo métricas de CPU', err);
+      this.logger.error(
+        `Error obteniendo métricas de CPU: ${resumenError(err)}`,
+      );
       throw new InternalServerErrorException(
         'No se pudieron obtener métricas de CPU',
       );
@@ -63,7 +66,7 @@ export class MetricsController {
     try {
       return await this.dbMetricsService.getRWRatio();
     } catch (err) {
-      this.logger.error('Error obteniendo ratio R/W', err);
+      this.logger.error(`Error obteniendo ratio R/W: ${resumenError(err)}`);
       throw new InternalServerErrorException(
         'No se pudo obtener el ratio lectura/escritura',
       );
@@ -77,7 +80,9 @@ export class MetricsController {
     try {
       return await this.dbMetricsService.getAutovacuum();
     } catch (err) {
-      this.logger.error('Error obteniendo estado de autovacuum', err);
+      this.logger.error(
+        `Error obteniendo estado de autovacuum: ${resumenError(err)}`,
+      );
       throw new InternalServerErrorException(
         'No se pudo obtener el estado de autovacuum',
       );
@@ -91,7 +96,9 @@ export class MetricsController {
     try {
       return await this.dbMetricsService.getStorage();
     } catch (err) {
-      this.logger.error('Error obteniendo métricas de almacenamiento', err);
+      this.logger.error(
+        `Error obteniendo métricas de almacenamiento: ${resumenError(err)}`,
+      );
       throw new InternalServerErrorException(
         'No se pudieron obtener métricas de almacenamiento',
       );
@@ -105,7 +112,9 @@ export class MetricsController {
     try {
       return await this.dbMetricsService.getHotTables();
     } catch (err) {
-      this.logger.error('Error obteniendo tablas con mayor carga', err);
+      this.logger.error(
+        `Error obteniendo tablas con mayor carga: ${resumenError(err)}`,
+      );
       throw new InternalServerErrorException(
         'No se pudieron obtener las tablas con mayor carga',
       );
@@ -119,7 +128,9 @@ export class MetricsController {
     try {
       return await this.dbMetricsService.getLatency();
     } catch (err) {
-      this.logger.error('Error obteniendo métricas de latencia', err);
+      this.logger.error(
+        `Error obteniendo métricas de latencia: ${resumenError(err)}`,
+      );
       throw new InternalServerErrorException(
         'No se pudieron obtener métricas de latencia',
       );
@@ -133,7 +144,9 @@ export class MetricsController {
     try {
       return await this.dbMetricsService.getConnections();
     } catch (err) {
-      this.logger.error('Error obteniendo métricas de conexiones', err);
+      this.logger.error(
+        `Error obteniendo métricas de conexiones: ${resumenError(err)}`,
+      );
       throw new InternalServerErrorException(
         'No se pudieron obtener métricas de conexiones',
       );
@@ -147,7 +160,7 @@ export class MetricsController {
     try {
       return await this.dbMetricsService.getWaitEvents();
     } catch (err) {
-      this.logger.error('Error obteniendo wait events', err);
+      this.logger.error(`Error obteniendo wait events: ${resumenError(err)}`);
       throw new InternalServerErrorException(
         'No se pudieron obtener los wait events',
       );

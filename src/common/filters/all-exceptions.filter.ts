@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 
 import { traducirDetalle } from './mensajes-validacion';
-import { getPgErrorCode } from '../database/pg-errors';
+import { getPgErrorCode, resumenError } from '../database/pg-errors';
 
 export type ErrorResponse = {
   statusCode: number;
@@ -59,9 +59,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const normalized = this.normalize(exception);
 
     if (normalized.status >= 500) {
+      // Solo ruta sin query y la pila sin su primera línea: el mensaje de Drizzle trae la consulta
+      // con sus parámetros (nombres, teléfonos, correos) y la query puede traer filtros con datos.
       this.logger.error(
-        `[${requestId}] ${request.method} ${request.url}`,
-        exception instanceof Error ? exception.stack : String(exception),
+        `[${requestId}] ${request.method} ${request.path} ${normalized.status} ${resumenError(exception)}`,
+        pilaSinMensaje(exception),
       );
     }
 
@@ -84,6 +86,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
   }
 
   private normalize(exception: unknown): NormalizedError {
+    const cuerpo = errorDelCuerpo(exception);
+    if (cuerpo) return cuerpo;
     const pgCode = getPgErrorCode(exception);
 
     if (pgCode === '23505') {
@@ -91,6 +95,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status: HttpStatus.CONFLICT,
         code: 'CONFLICT',
         message: 'El recurso ya existe.',
+      };
+    }
+
+    // Restricción de exclusión (reservas encimadas en la misma mesa, 2026-11-28-reservaciones-sin-solape).
+    if (pgCode === '23P01') {
+      return {
+        status: HttpStatus.CONFLICT,
+        code: 'CONFLICT',
+        message: 'Se cruza con otra reserva. Elige otra hora u otra mesa.',
       };
     }
 
@@ -174,6 +187,43 @@ export class AllExceptionsFilter implements ExceptionFilter {
       ...(details ? { details } : {}),
     };
   }
+}
+
+/**
+ * Errores del lector de JSON de Express (body-parser), antes de llegar a los DTO: un JSON roto daba
+ * el mensaje técnico en inglés y un cuerpo de más de `BODY_LIMIT` daba 500.
+ */
+function errorDelCuerpo(exception: unknown): NormalizedError | null {
+  const tipo =
+    typeof exception === 'object' && exception !== null && 'type' in exception
+      ? (exception as { type?: unknown }).type
+      : undefined;
+  if (tipo === 'entity.too.large')
+    return {
+      status: HttpStatus.PAYLOAD_TOO_LARGE,
+      code: 'PAYLOAD_TOO_LARGE',
+      message: 'La información enviada es demasiado grande.',
+    };
+  if (
+    tipo === 'entity.parse.failed' ||
+    tipo === 'encoding.unsupported' ||
+    tipo === 'charset.unsupported'
+  )
+    return {
+      status: HttpStatus.BAD_REQUEST,
+      code: 'VALIDATION_ERROR',
+      message: 'La información enviada no tiene un formato válido.',
+    };
+  return null;
+}
+
+function pilaSinMensaje(exception: unknown): string | undefined {
+  if (!(exception instanceof Error) || !exception.stack) return undefined;
+  return exception.stack
+    .split('\n')
+    .filter((linea) => linea.trimStart().startsWith('at '))
+    .slice(0, 12)
+    .join('\n');
 }
 
 /** Errores del SDK de Stripe: un dato de pago inválido o una tarjeta rechazada no son un 500. */

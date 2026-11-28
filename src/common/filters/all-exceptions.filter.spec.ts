@@ -2,6 +2,7 @@ import {
   ArgumentsHost,
   BadRequestException,
   HttpException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 
@@ -200,5 +201,78 @@ describe('AllExceptionsFilter', () => {
       '«cantidad» no puede ser mayor que 99.',
       'Mensaje propio en español',
     ]);
+  });
+
+  it('cuerpo de más de 100 kb → 413 en español, no 500', () => {
+    const { host, status, json } = createHost();
+    filter.catch(
+      Object.assign(new Error('request entity too large'), {
+        type: 'entity.too.large',
+        status: 413,
+      }),
+      host,
+    );
+    expect(status).toHaveBeenCalledWith(413);
+    expect(bodyOf(json)).toMatchObject({
+      code: 'PAYLOAD_TOO_LARGE',
+      message: 'La información enviada es demasiado grande.',
+    });
+  });
+
+  it('JSON roto → 400 sin el mensaje técnico del parser', () => {
+    const { host, status, json } = createHost();
+    filter.catch(
+      Object.assign(new SyntaxError('Unexpected end of JSON input'), {
+        type: 'entity.parse.failed',
+        status: 400,
+      }),
+      host,
+    );
+    expect(status).toHaveBeenCalledWith(400);
+    expect(bodyOf(json).message).toBe(
+      'La información enviada no tiene un formato válido.',
+    );
+  });
+
+  it('el log de un 500 no lleva la query ni el mensaje con parámetros SQL', () => {
+    const log = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const json = jest.fn();
+    const host = {
+      switchToHttp: () => ({
+        getResponse: () => ({
+          status: () => ({ json }),
+          setHeader: jest.fn(),
+        }),
+        getRequest: () => ({
+          headers: {},
+          method: 'GET',
+          path: '/reservations',
+          url: '/reservations?clienteNombre=ana@correo.mx',
+        }),
+      }),
+    } as unknown as ArgumentsHost;
+    filter.catch(
+      new Error('Failed query: select … params: ana@correo.mx,+524771234567'),
+      host,
+    );
+    const escrito = JSON.stringify(log.mock.calls);
+    expect(escrito).toContain('GET /reservations 500 Error');
+    expect(escrito).not.toMatch(/ana@correo|4771234567|clienteNombre|params/);
+    expect(bodyOf(json).message).toBe('Error interno del servidor.');
+    log.mockRestore();
+  });
+
+  it('23P01 (reservas encimadas) → 409 con alternativa, no 500', () => {
+    const { host, status, json } = createHost();
+    filter.catch(
+      Object.assign(new Error('conflicting key value'), { code: '23P01' }),
+      host,
+    );
+    expect(status).toHaveBeenCalledWith(409);
+    expect(bodyOf(json).message).toBe(
+      'Se cruza con otra reserva. Elige otra hora u otra mesa.',
+    );
   });
 });

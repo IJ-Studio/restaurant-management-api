@@ -8,13 +8,21 @@ function setup() {
   const set = jest.fn().mockReturnValue({
     where: () => ({ returning: () => Promise.resolve([{ id: 'r1' }]) }),
   });
+  const actual = {
+    id: 'r1',
+    estatus: 'pendiente',
+    fechaHora: new Date(Date.now() + 86_400_000).toISOString(),
+    numComensales: 2,
+    mesaId: 1,
+  };
+  const tx = { update: () => ({ set }), execute: jest.fn() };
   const db = {
     select: () => ({
       from: () => ({
-        where: () => ({ limit: () => Promise.resolve([{ id: 'r1' }]) }),
+        where: () => ({ limit: () => Promise.resolve([actual]) }),
       }),
     }),
-    update: () => ({ set }),
+    transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
   };
   return { service: new ReservationsService(db as never, {} as never), set };
 }

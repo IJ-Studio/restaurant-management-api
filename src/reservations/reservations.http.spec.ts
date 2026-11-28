@@ -89,13 +89,25 @@ describe('GET /reservations por rol (HTTP)', () => {
   });
 
   it('el detalle sigue siendo solo del Admin', async () => {
+    const id = '7f1c2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b';
     await request(server)
-      .get('/reservations/abc')
+      .get(`/reservations/${id}`)
       .set('Authorization', `Bearer ${tokens.mesero}`)
       .expect(403);
     await request(server)
-      .get('/reservations/abc')
+      .get(`/reservations/${id}`)
       .set('Authorization', `Bearer ${tokens.admin}`)
       .expect(200);
+  });
+
+  it('G-05: un id que no es uuid → 400 sin llegar al servicio', async () => {
+    await request(server)
+      .get('/reservations/abc')
+      .set('Authorization', `Bearer ${tokens.admin}`)
+      .expect(400);
+    await request(server)
+      .get(`/reservations/${'9'.repeat(5000)}`)
+      .set('Authorization', `Bearer ${tokens.admin}`)
+      .expect(400);
   });
 });

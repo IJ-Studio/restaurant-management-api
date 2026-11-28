@@ -22,3 +22,10 @@ export function getPgErrorCode(error: unknown): string | undefined {
 
 export const isUniqueViolation = (error: unknown): boolean =>
   getPgErrorCode(error) === '23505';
+
+/** Nombre y código del error, sin su mensaje: en Drizzle el mensaje trae la consulta y sus parámetros. */
+export function resumenError(error: unknown): string {
+  const nombre = error instanceof Error ? error.name : typeof error;
+  const codigo = getPgErrorCode(error);
+  return codigo ? `${nombre} código=${codigo}` : nombre;
+}
