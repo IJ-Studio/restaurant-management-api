@@ -488,6 +488,22 @@ describeLocal('reservaciones: matriz de validación contra el API local', () => 
     });
   });
 
+  describe('X-08: contrato del listado', () => {
+    it('cada fila trae mesaNumero (lo muestran web y móvil) además de mesaId', async () => {
+      const id = await crear({ fechaHora: iso(diaLejano, '11:30') });
+      const r = await http(
+        'GET',
+        `/reservations?fechaDesde=${encodeURIComponent(iso(diaLejano, '11:30'))}&fechaHasta=${encodeURIComponent(iso(diaLejano, '11:30'))}`,
+        tokens.mesero,
+      );
+      const fila = (r.body as unknown as Cuerpo[]).find((x) => x.id === id)!;
+      const [mesa] = await sql<
+        { numero: string }[]
+      >`select numero from mesas where id = ${fila.mesaId as number}`;
+      expect(fila.mesaNumero).toBe(mesa.numero);
+    });
+  });
+
   describe('G-06: motivo de cancelación', () => {
     it.each([
       ['sin motivo', {}],
@@ -729,6 +745,42 @@ describeLocal('reservaciones: matriz de validación contra el API local', () => 
       expect(({} as Cuerpo).esAdmin).toBeUndefined();
       expect((await http('GET', '/reglas')).status).toBe(200);
     });
+
+    it('JSON de 10 000 niveles (60 KB) → 400, no 500', async () => {
+      const hondo = `${'{"a":'.repeat(10_000)}1${'}'.repeat(10_000)}`;
+      await rechazo(
+        () =>
+          http(
+            'POST',
+            '/reservations',
+            undefined,
+            `${JSON.stringify(valido()).slice(0, -1)},"peticionesEspeciales":${hondo}}`,
+          ),
+        400,
+      );
+    });
+
+    it.each([
+      "' OR 1=1 --",
+      '%27%20OR%201%3D1',
+      'robert"); DROP TABLE mesas;--',
+    ])(
+      'inyección en filtros y fechas → 400 o búsqueda literal: %s',
+      async (texto) => {
+        const q = encodeURIComponent(texto);
+        expect(
+          (await http('GET', `/reservations/horas?fecha=${q}&numComensales=2`))
+            .status,
+        ).toBe(400);
+        const r = await http(
+          'GET',
+          `/reservations?clienteNombre=${q}`,
+          tokens.admin,
+        );
+        expect(r.status).toBe(200);
+        expect(r.body).toEqual([]);
+      },
+    );
 
     it('<img onerror> en peticiones se guarda literal (lo escapan los clientes)', async () => {
       const xss = '<img src=x onerror=alert(1)>';
