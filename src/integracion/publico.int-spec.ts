@@ -185,7 +185,9 @@ describeLocal('endpoints públicos contra el API local', () => {
       expect(mesas.length).toBeGreaterThan(0);
       for (const m of mesas.filter((x) => x.capacidad < 6)) {
         expect(m.estado).toBe('sin-lugar');
-        expect(m.motivo).toBe(`Para ${m.capacidad} personas`);
+        expect(m.motivo).toBe(
+          `Para ${m.capacidad} ${m.capacidad === 1 ? 'persona' : 'personas'}`,
+        );
       }
       const chica = mesas.find((m) => m.capacidad < 6);
       if (chica) {
