@@ -1,3 +1,4 @@
+import { resumenError } from '../common/database/pg-errors';
 import {
   BadRequestException,
   ConflictException,
@@ -5,6 +6,7 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  Logger,
 } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
@@ -38,13 +40,15 @@ const esDuplicado = (e: unknown) => {
 
 @Injectable()
 export class MesasService {
+  private readonly logger = new Logger(MesasService.name);
+
   constructor(@Inject(DRIZZLE) private readonly db: DrizzleDB) {}
 
   async findAll() {
     try {
       return await this.db.select().from(mesas);
     } catch (error) {
-      console.error('Error obteniendo la lista de mesas:', error);
+      this.logger.error(`lista de mesas: ${resumenError(error)}`);
       throw new InternalServerErrorException(
         'Error al consultar las mesas disponibles',
       );

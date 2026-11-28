@@ -1,3 +1,4 @@
+import { resumenError } from '../common/database/pg-errors';
 import {
   Injectable,
   Optional,
@@ -1086,7 +1087,7 @@ export class PagosService {
         idempotency_key: `factura-orden-${dto.ordenId}-${previas.length}`,
       });
     } catch (err: unknown) {
-      console.error('Error de Facturapi al timbrar:', err);
+      this.logger.error(`Facturapi al timbrar: ${resumenError(err)}`);
       const message = err instanceof Error ? err.message : 'error desconocido';
       throw new BadRequestException(
         `No se pudo generar la factura: ${message || 'error desconocido de Facturapi'}`,
