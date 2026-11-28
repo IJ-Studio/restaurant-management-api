@@ -5,6 +5,7 @@ import {
   Max,
   IsOptional,
   IsDateString,
+  IsIn,
   Length,
 } from 'class-validator';
 import {
@@ -19,6 +20,18 @@ import {
   Telefono,
   TextoNegocio,
 } from '../../common/normalizacion/normalizar';
+
+export const MENSAJE_FECHA = 'Elige una fecha y hora válidas.';
+export const MENSAJE_MESA = 'Elige una mesa válida.';
+/** Canales que acepta el API (los del modelo de ausencias más «presencial» de la app del personal). */
+export const CANALES_RESERVA = [
+  'web',
+  'app',
+  'telefono',
+  'presencial',
+  'redes_sociales',
+  'alexa',
+];
 
 export class CreateReservationDto {
   @TextoNegocio({ obligatorio: true })
@@ -37,8 +50,9 @@ export class CreateReservationDto {
   @CorreoValido()
   clienteEmail: string;
 
-  @IsDateString({}, { message: 'Fecha inválida' })
-  fechaHora: string; // ISO 8601
+  // strict: «2026-02-30» o «99:99» no existen (antes Date los desbordaba a otro día).
+  @IsDateString({ strict: true }, { message: MENSAJE_FECHA })
+  fechaHora: string; // ISO 8601; sin zona = hora del restaurante
 
   @IsInt({ message: 'Número de comensales debe ser entero' })
   @Min(1, { message: 'Debe haber al menos 1 comensal' })
@@ -46,7 +60,8 @@ export class CreateReservationDto {
   numComensales: number;
 
   @IsOptional()
-  @IsInt({ message: 'Mesa ID debe ser entero' })
+  @IsInt({ message: MENSAJE_MESA })
+  @Min(1, { message: MENSAJE_MESA })
   mesaId?: number;
 
   @TextoNegocio()
@@ -61,8 +76,8 @@ export class CreateReservationDto {
   @TextoMax(LIMITES.ocasion)
   ocasion?: string;
 
+  // Lista cerrada: antes cualquier texto de hasta 20 («admin») llegaba a la base y al modelo de ausencias.
   @IsOptional()
-  @IsString()
-  @TextoMax(20)
-  canal?: string; // 'web', 'telefono', etc. (por defecto 'web')
+  @IsIn(CANALES_RESERVA, { message: 'Canal de reservación no válido.' })
+  canal?: string; // por defecto 'web'
 }
