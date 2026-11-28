@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 
 import { traducirDetalle } from './mensajes-validacion';
-import { getPgErrorCode } from '../database/pg-errors';
+import { getPgErrorCode, resumenError } from '../database/pg-errors';
 
 export type ErrorResponse = {
   statusCode: number;
@@ -62,7 +62,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // Solo ruta sin query y la pila sin su primera línea: el mensaje de Drizzle trae la consulta
       // con sus parámetros (nombres, teléfonos, correos) y la query puede traer filtros con datos.
       this.logger.error(
-        `[${requestId}] ${request.method} ${request.path} ${normalized.status} ${causa(exception)}`,
+        `[${requestId}] ${request.method} ${request.path} ${normalized.status} ${resumenError(exception)}`,
         pilaSinMensaje(exception),
       );
     }
@@ -206,13 +206,6 @@ function errorDelCuerpo(exception: unknown): NormalizedError | null {
       message: 'La información enviada no tiene un formato válido.',
     };
   return null;
-}
-
-/** Nombre y código del error, sin su mensaje. */
-function causa(exception: unknown): string {
-  const nombre = exception instanceof Error ? exception.name : typeof exception;
-  const codigo = getPgErrorCode(exception);
-  return codigo ? `${nombre} código=${codigo}` : nombre;
 }
 
 function pilaSinMensaje(exception: unknown): string | undefined {
