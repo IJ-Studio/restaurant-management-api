@@ -212,7 +212,7 @@ function errorDelCuerpo(exception: unknown): NormalizedError | null {
 function causa(exception: unknown): string {
   const nombre = exception instanceof Error ? exception.name : typeof exception;
   const codigo = getPgErrorCode(exception);
-  return codigo ? `${nombre} pg=${codigo}` : nombre;
+  return codigo ? `${nombre} código=${codigo}` : nombre;
 }
 
 function pilaSinMensaje(exception: unknown): string | undefined {

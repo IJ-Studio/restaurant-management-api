@@ -27,5 +27,5 @@ export const isUniqueViolation = (error: unknown): boolean =>
 export function resumenError(error: unknown): string {
   const nombre = error instanceof Error ? error.name : typeof error;
   const codigo = getPgErrorCode(error);
-  return codigo ? `${nombre} pg=${codigo}` : nombre;
+  return codigo ? `${nombre} código=${codigo}` : nombre;
 }
