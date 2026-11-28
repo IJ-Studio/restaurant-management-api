@@ -8,12 +8,14 @@ import {
   Body,
   Patch,
   Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ReservationsService } from './reservations.service';
 import { CreateReservationDto } from './dto/create-reservation.dto';
 import { UpdateReservationDto } from './dto/update-reservation.dto';
+import { ListReservationsQueryDto } from './dto/list-reservations-query.dto';
 import {
   AvailabilityQueryDto,
   HorasQueryDto,
@@ -26,6 +28,12 @@ import { ROLES } from '../common/constants/roles';
 import { ActiveUser } from '../auth/decorators/active-user.decorator';
 import { createWhitelistPipe } from '../common/config/validation.config';
 import type { ActiveUserData } from '../common/interfaces/active-user-data.interface';
+
+/** Los ids son uuid: «abc» o un texto gigante → 400 con mensaje, sin llegar a la base. */
+const ID_RESERVA = new ParseUUIDPipe({
+  exceptionFactory: () =>
+    new BadRequestException('El identificador de la reserva no es válido.'),
+});
 
 @Controller('reservations')
 export class ReservationsController {
@@ -94,24 +102,14 @@ export class ReservationsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(ROLES.ADMIN, ROLES.CAJERO, ROLES.MESERO)
   @Get()
-  async findAll(
-    @Query('fechaDesde') fechaDesde?: string,
-    @Query('fechaHasta') fechaHasta?: string,
-    @Query('estatus') estatus?: string,
-    @Query('clienteNombre') clienteNombre?: string,
-  ) {
-    return await this.reservationsService.findAll({
-      fechaDesde,
-      fechaHasta,
-      estatus,
-      clienteNombre,
-    });
+  async findAll(@Query() filtros: ListReservationsQueryDto) {
+    return await this.reservationsService.findAll(filtros);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(ROLES.ADMIN)
   @Get(':id')
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', ID_RESERVA) id: string) {
     return await this.reservationsService.findOne(id);
   }
 
@@ -119,7 +117,7 @@ export class ReservationsController {
   @Roles(ROLES.ADMIN)
   @Patch(':id')
   async update(
-    @Param('id') id: string,
+    @Param('id', ID_RESERVA) id: string,
     // Lista blanca: antes todo el cuerpo llegaba a .set() y se podía escribir cualquier columna.
     @Body(createWhitelistPipe()) updateReservationDto: UpdateReservationDto,
     @ActiveUser() user: ActiveUserData,

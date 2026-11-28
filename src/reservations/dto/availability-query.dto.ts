@@ -19,9 +19,9 @@ export class AvailabilityQueryDto {
   })
   hora: string;
 
-  @IsInt({ message: 'Número de comensales debe ser entero' })
-  @Min(1)
-  @Max(50)
+  @IsInt({ message: 'El número de personas debe ser de 1 a 50.' })
+  @Min(1, { message: 'El número de personas debe ser de 1 a 50.' })
+  @Max(50, { message: 'El número de personas debe ser de 1 a 50.' })
   @Type(() => Number)
   numComensales: number;
 

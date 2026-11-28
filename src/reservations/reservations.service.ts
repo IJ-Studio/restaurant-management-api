@@ -20,11 +20,13 @@ import {
   gt,
   lte,
   lt,
+  ne,
   notInArray,
   sql,
   desc,
   asc,
   ilike,
+  getTableColumns,
   type SQL,
 } from 'drizzle-orm';
 import { diasEntre, ReglasService } from '../reglas/reglas.service';
@@ -37,8 +39,29 @@ import {
 import { CreateReservationDto } from './dto/create-reservation.dto';
 import { UpdateReservationDto } from './dto/update-reservation.dto';
 
-/** Una reserva en estos estados ya no ocupa la mesa. */
+/** Una reserva en estos estados ya no ocupa la mesa y ya no se puede modificar (G-02). */
 const ESTATUS_QUE_LIBERAN = ['cancelada', 'completada', 'no_show'];
+
+/** Cambios de estatus permitidos (G-02); quedarse en el mismo estatus no es un cambio. */
+const TRANSICIONES: Record<string, string[]> = {
+  pendiente: ['confirmada', 'cancelada', 'no_show'],
+  confirmada: ['completada', 'no_show', 'cancelada'],
+};
+
+/** Cómo se nombra cada estatus en los mensajes. */
+const ETIQUETA_ESTATUS: Record<string, string> = {
+  pendiente: 'pendiente',
+  confirmada: 'confirmada',
+  cancelada: 'cancelada',
+  completada: 'completada',
+  no_show: 'no llegó',
+};
+
+/** Ventana del doble envío (G-09): el mismo teléfono a la misma hora dentro de este plazo es repetido. */
+const DOBLE_ENVIO_SEG = 10;
+
+/** «2026-11-15T14:30» sin zona: hora del restaurante, no la del servidor (UTC en Render). */
+const SIN_ZONA = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2}(\.\d+)?)?$/;
 
 export interface HorasDelDia {
   fecha: string;
@@ -97,6 +120,8 @@ export class ReservationsService {
     duracionMin: number,
     numComensales: number,
     db: Pick<DrizzleDB, 'select'> = this.db,
+    /** La reserva que se está editando no se cruza consigo misma. */
+    excluirId?: string,
   ): Promise<MesaConEstado[]> {
     if (!fecha || isNaN(fecha.getTime())) {
       throw new BadRequestException(
@@ -134,6 +159,7 @@ export class ReservationsService {
             inicio,
           ),
           notInArray(reservaciones.estatus, ESTATUS_QUE_LIBERAN),
+          excluirId ? ne(reservaciones.id, excluirId) : undefined,
         ),
       );
     const ocupadasIds = new Set(ocupadas.map((r) => r.mesaId));
@@ -271,8 +297,28 @@ export class ReservationsService {
     };
   }
 
+  /** Instante de `fechaHora`: con zona se respeta; sin zona es la hora del restaurante y debe existir. */
+  private async instante(fechaHora: string): Promise<Date> {
+    const local = SIN_ZONA.exec(fechaHora);
+    if (!local) return new Date(fechaHora);
+    // Date.UTC desborda «02-30» o «99:99» a otra fecha válida: se exige que exista tal cual.
+    const dia = new Date(`${local[1]}T${local[2]}:00Z`);
+    if (
+      isNaN(dia.getTime()) ||
+      dia.toISOString().slice(0, 16) !== `${local[1]}T${local[2]}`
+    ) {
+      throw new BadRequestException('Esa fecha u hora no existe.');
+    }
+    const config = await this.getRestaurantConfig();
+    return instanteLocal(
+      local[1],
+      local[2],
+      config.zonaHoraria || 'America/Mexico_City',
+    );
+  }
+
   async createReservation(dto: CreateReservationDto) {
-    const fecha = new Date(dto.fechaHora);
+    const fecha = await this.instante(dto.fechaHora);
 
     // Horario, antelación, comensales y días especiales, en la hora local del restaurante (Fase 3).
     await this.reglas.validarReserva(fecha, dto.numComensales);
@@ -284,10 +330,28 @@ export class ReservationsService {
     const requiereConfirmacion = diffDays <= diasConfirmacion;
 
     const newReservation = await this.db.transaction(async (tx) => {
-      // Una creación a la vez: comprobar e insertar sin que otra reserva se cuele en medio.
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext('reservaciones'))`,
-      );
+      await this.bloquear(tx);
+      // G-09: el mismo envío repetido (doble clic, reintento de red) no crea otra fila.
+      const [repetida] = await tx
+        .select({ id: reservaciones.id })
+        .from(reservaciones)
+        .where(
+          and(
+            eq(reservaciones.clienteTelefono, dto.clienteTelefono),
+            eq(reservaciones.fechaHora, fecha.toISOString()),
+            notInArray(reservaciones.estatus, ESTATUS_QUE_LIBERAN),
+            gt(
+              reservaciones.creadoEn,
+              sql`now() - make_interval(secs => ${DOBLE_ENVIO_SEG})`,
+            ),
+          ),
+        )
+        .limit(1);
+      if (repetida) {
+        throw new ConflictException(
+          'Esta reserva ya se registró hace un momento. Revisa tu correo antes de intentarlo de nuevo.',
+        );
+      }
       const todas = await this.estadoMesas(
         fecha,
         duracionMin,
@@ -324,6 +388,13 @@ export class ReservationsService {
         ? `Reserva creada. Confirma en ${diasConfirmacion} días.`
         : 'Reserva confirmada.',
     };
+  }
+
+  /** Una escritura de reservas a la vez: comprobar y escribir sin que otra se cuele en medio. */
+  private async bloquear(tx: Pick<DrizzleDB, 'execute'>) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext('reservaciones'))`,
+    );
   }
 
   private mesaElegida(
@@ -380,9 +451,11 @@ export class ReservationsService {
       const nombre = filters.clienteNombre.replace(/[\\%_]/g, '\\$&');
       conditions.push(ilike(reservaciones.clienteNombre, `%${nombre}%`));
     }
+    // mesaNumero («A03»): la web lo muestra y sin él decía «sin mesa» en todas (X-08).
     return await this.db
-      .select()
+      .select({ ...getTableColumns(reservaciones), mesaNumero: mesas.numero })
       .from(reservaciones)
+      .leftJoin(mesas, eq(reservaciones.mesaId, mesas.id))
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(reservaciones.fechaHora));
   }
@@ -398,32 +471,97 @@ export class ReservationsService {
   }
 
   async update(id: string, dto: UpdateReservationDto, autorId?: number) {
-    await this.findOne(id);
-    const cancela = dto.estatus === 'cancelada';
+    const actual = await this.findOne(id);
+    const estatusActual = actual.estatus ?? 'confirmada';
+    // G-02: cancelada, completada y no_show son finales; tampoco se reescribe el motivo de una cancelada.
+    if (ESTATUS_QUE_LIBERAN.includes(estatusActual)) {
+      throw new ConflictException('Esa reserva ya no se puede modificar.');
+    }
+    const cambiaEstatus =
+      dto.estatus !== undefined && dto.estatus !== estatusActual;
+    if (cambiaEstatus && !TRANSICIONES[estatusActual]?.includes(dto.estatus!)) {
+      throw new ConflictException(
+        `Una reserva ${ETIQUETA_ESTATUS[estatusActual]} no puede pasar a «${ETIQUETA_ESTATUS[dto.estatus!]}».`,
+      );
+    }
+    const cancela = cambiaEstatus && dto.estatus === 'cancelada';
     if (cancela && !dto.motivoCancelacion) {
       throw new BadRequestException('Escribe el motivo de la cancelación.');
     }
-    const [updated] = await this.db
-      .update(reservaciones)
-      .set({
-        estatus: dto.estatus,
-        notas: dto.notas,
-        numComensales: dto.numComensales,
-        fechaHora: dto.fechaHora,
-        mesaId: dto.mesaId,
-        recordatorioEnviado: dto.recordatorioEnviado,
-        ...(cancela
-          ? {
-              motivoCancelacion: dto.motivoCancelacion,
-              canceladoPor: autorId ?? null,
-              canceladoEn: new Date().toISOString(),
-            }
-          : {}),
-        actualizadoEn: new Date().toISOString(),
-      })
-      .where(eq(reservaciones.id, id))
-      .returning();
-    return updated;
+
+    const fecha = dto.fechaHora
+      ? await this.instante(dto.fechaHora)
+      : new Date(actual.fechaHora);
+    const personas = dto.numComensales ?? actual.numComensales;
+    if (
+      cambiaEstatus &&
+      dto.estatus === 'no_show' &&
+      fecha.getTime() > Date.now()
+    ) {
+      throw new BadRequestException(
+        'Solo se marca «no llegó» cuando ya pasó la hora de la reserva.',
+      );
+    }
+    // G-01: mover la fecha revalida horario, antelación, plazo y días especiales como al crear.
+    if (dto.fechaHora !== undefined) {
+      await this.reglas.validarReserva(fecha, personas);
+    }
+    const cambiaLugar =
+      dto.fechaHora !== undefined ||
+      dto.mesaId !== undefined ||
+      dto.numComensales !== undefined;
+
+    // G-03: con el mismo bloqueo que la creación, para que dos ediciones no tomen la misma mesa.
+    return this.db.transaction(async (tx) => {
+      let mesaId = dto.mesaId ?? actual.mesaId;
+      if (cambiaLugar) {
+        await this.bloquear(tx);
+        if (mesaId != null) {
+          const config = await this.getRestaurantConfig();
+          const todas = await this.estadoMesas(
+            fecha,
+            actual.duracionMin ?? config.duracionReservaDefault,
+            personas,
+            tx,
+            id,
+          );
+          mesaId = this.mesaElegida(todas, mesaId, personas);
+        }
+      }
+      const [updated] = await tx
+        .update(reservaciones)
+        .set({
+          estatus: dto.estatus,
+          notas: dto.notas,
+          numComensales: dto.numComensales,
+          fechaHora: dto.fechaHora ? fecha.toISOString() : undefined,
+          mesaId: dto.mesaId === undefined ? undefined : mesaId,
+          recordatorioEnviado: dto.recordatorioEnviado,
+          // G-10: el modelo de ausencias aprende de esta columna; antes nunca se marcaba.
+          ...(cambiaEstatus && dto.estatus === 'no_show'
+            ? { noShow: true }
+            : {}),
+          ...(cancela
+            ? {
+                motivoCancelacion: dto.motivoCancelacion,
+                canceladoPor: autorId ?? null,
+                canceladoEn: new Date().toISOString(),
+              }
+            : {}),
+          actualizadoEn: new Date().toISOString(),
+        })
+        .where(
+          and(
+            eq(reservaciones.id, id),
+            // Si otra petición la cerró mientras tanto, no se reabre.
+            notInArray(reservaciones.estatus, ESTATUS_QUE_LIBERAN),
+          ),
+        )
+        .returning();
+      if (!updated)
+        throw new ConflictException('Esa reserva ya no se puede modificar.');
+      return updated;
+    });
   }
 
   /**
@@ -432,27 +570,7 @@ export class ReservationsService {
    */
   async getTableMap(fechaHora?: string, numComensales = 1) {
     const config = await this.getRestaurantConfig();
-    const local = fechaHora
-      ? /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2}(\.\d+)?)?$/.exec(fechaHora)
-      : null;
-    // Date.UTC desborda «02-30» o «99:99» a otra fecha válida: se exige que exista tal cual.
-    const dia = local ? new Date(`${local[1]}T${local[2]}:00Z`) : null;
-    if (
-      local &&
-      (isNaN(dia!.getTime()) ||
-        dia!.toISOString().slice(0, 16) !== `${local[1]}T${local[2]}`)
-    ) {
-      throw new BadRequestException('Esa fecha u hora no existe.');
-    }
-    const fecha = !fechaHora
-      ? new Date()
-      : local
-        ? instanteLocal(
-            local[1],
-            local[2],
-            config.zonaHoraria || 'America/Mexico_City',
-          )
-        : new Date(fechaHora);
+    const fecha = !fechaHora ? new Date() : await this.instante(fechaHora);
     return this.estadoMesas(
       fecha,
       config.duracionReservaDefault,

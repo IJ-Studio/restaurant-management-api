@@ -1,8 +1,10 @@
+import { resumenError } from '../common/database/pg-errors';
 import {
   Injectable,
   Inject,
   NotFoundException,
   BadRequestException,
+  Logger,
 } from '@nestjs/common';
 import { eq, getTableColumns, type InferSelectModel } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
@@ -25,6 +27,8 @@ type PlatilloPublico = Omit<
 
 @Injectable()
 export class MenuService {
+  private readonly logger = new Logger(MenuService.name);
+
   // Inyección global de la instancia de conexión Drizzle ORM
   constructor(
     @Inject(DRIZZLE) private readonly db: PostgresJsDatabase<typeof schema>,
@@ -43,7 +47,7 @@ export class MenuService {
       }
       return await this.db.select(COLUMNAS_PUBLICAS).from(schema.platillos);
     } catch (error) {
-      console.error('Error al obtener platillos públicos:', error);
+      this.logger.error(`platillos públicos: ${resumenError(error)}`);
       throw new BadRequestException('No se pudieron recuperar los platillos.');
     }
   }
@@ -92,10 +96,7 @@ export class MenuService {
       // Devuelve el array estructurado tal y como lo espera el Frontend
       return Array.from(categoriasMap.values());
     } catch (error) {
-      console.error(
-        'Error al compilar el menú estructurado mediante Join:',
-        error,
-      );
+      this.logger.error(`menú estructurado: ${resumenError(error)}`);
       throw new BadRequestException('Error al compilar el menú estructurado.');
     }
   }
@@ -117,7 +118,7 @@ export class MenuService {
       return platillo;
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
-      console.error(`Error al obtener el platillo ${id}:`, error);
+      this.logger.error(`platillo ${id}: ${resumenError(error)}`);
       throw new BadRequestException(
         'Error al procesar la solicitud del platillo.',
       );
@@ -162,7 +163,7 @@ export class MenuService {
           Math.floor(1000 + Math.random() * 9000);
         const orderIdGenerado = parseInt(`2026${primerVentaId}`);
 
-        console.log(
+        this.logger.log(
           `[Pedido Interno] Tipo: ${String(orderData.tipoPedido).replace(/[\r\n]/g, '')} registrado exitosamente bajo control #${orderIdGenerado}`,
         );
 
@@ -173,7 +174,7 @@ export class MenuService {
         };
       });
     } catch (error) {
-      console.error('Error crítico al guardar la orden en la BD:', error);
+      this.logger.error(`guardar la orden: ${resumenError(error)}`);
       if (error instanceof BadRequestException) throw error;
       throw new BadRequestException(
         'Hubo un problema interno al guardar tu pedido. Intenta de nuevo.',

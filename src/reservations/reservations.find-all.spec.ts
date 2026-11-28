@@ -8,15 +8,16 @@ const dialect = new PgDialect();
 function setup() {
   const orderBy = jest.fn().mockResolvedValue([]);
   const where = jest.fn().mockReturnValue({ orderBy });
-  const db = {
-    select: () => ({ from: () => ({ where }) }),
-  };
+  const select = jest.fn(() => ({
+    from: () => ({ leftJoin: () => ({ where }) }),
+  }));
+  const db = { select };
   const service = new ReservationsService(db as never, {} as never);
   const condition = () => {
     const [arg] = where.mock.calls[0] as [SQL | undefined];
     return arg ? dialect.sqlToQuery(arg) : undefined;
   };
-  return { service, condition };
+  return { service, condition, select };
 }
 
 describe('ReservationsService.findAll', () => {
@@ -54,5 +55,16 @@ describe('ReservationsService.findAll', () => {
     await service.findAll({ fechaDesde: 'no-es-fecha' });
 
     expect(condition()).toBeUndefined();
+  });
+
+  it('trae el número de la mesa (la web mostraba «sin mesa» en todas)', async () => {
+    const { service, select } = setup();
+    await service.findAll({});
+    const [[columnas]] = select.mock.calls as unknown as [
+      [Record<string, unknown>],
+    ];
+    expect(Object.keys(columnas)).toEqual(
+      expect.arrayContaining(['id', 'mesaId', 'clienteNombre', 'mesaNumero']),
+    );
   });
 });

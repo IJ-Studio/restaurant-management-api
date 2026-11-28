@@ -1,5 +1,11 @@
+import { resumenError } from '../common/database/pg-errors';
 import { rangoDeHoy } from '../operations/operations.service';
-import { Injectable, BadRequestException, Inject } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  Inject,
+  Logger,
+} from '@nestjs/common';
 import { DRIZZLE } from '../database/drizzle/constants';
 import type { DrizzleDB } from '../database/drizzle/drizzle.provider';
 import { ordenes } from '../database/schema/public.schema';
@@ -9,6 +15,8 @@ import type { Calculo } from '../common/calculo';
 
 @Injectable()
 export class DashboardService {
+  private readonly logger = new Logger(DashboardService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly reservationsService: ReservationsService,
@@ -47,7 +55,7 @@ export class DashboardService {
         totalDia: ventas.reduce((a, b) => a + b, 0),
       };
     } catch (error: any) {
-      console.error('Error al obtener ventas por hora:', error);
+      this.logger.error(`ventas por hora: ${resumenError(error)}`);
       throw new BadRequestException('Error al cargar las ventas por hora.');
     }
   }
@@ -177,7 +185,7 @@ export class DashboardService {
         totalMesas,
       };
     } catch (error) {
-      console.error('Error en getAdminStats:', error);
+      this.logger.error(`getAdminStats: ${resumenError(error)}`);
       throw new BadRequestException(
         'Error al cargar estadísticas del dashboard',
       );

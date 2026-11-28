@@ -4,19 +4,33 @@ import {
   IsIn,
   IsInt,
   Min,
+  Max,
+  MinLength,
   IsDateString,
   IsBoolean,
   MaxLength,
 } from 'class-validator';
 import { LIMITES, TextoMax } from '../../common/validacion/campos';
 import { TextoNegocio } from '../../common/normalizacion/normalizar';
+import {
+  MENSAJE_COMENSALES,
+  MENSAJE_FECHA,
+  MENSAJE_MESA,
+} from './create-reservation.dto';
+
+export const MENSAJE_MOTIVO = 'Escribe el motivo de la cancelación.';
+export const ESTATUS_RESERVA = [
+  'pendiente',
+  'confirmada',
+  'cancelada',
+  'completada',
+  'no_show',
+] as const;
 
 export class UpdateReservationDto {
   @IsOptional()
   @IsString()
-  @IsIn(['pendiente', 'confirmada', 'cancelada', 'completada', 'no_show'], {
-    message: 'Estado inválido',
-  })
+  @IsIn(ESTATUS_RESERVA, { message: 'Estado inválido' })
   estatus?: string;
 
   @TextoNegocio()
@@ -29,20 +43,24 @@ export class UpdateReservationDto {
   @TextoNegocio()
   @IsOptional()
   @IsString()
-  @MaxLength(300)
+  // Se mide ya normalizado: «   » llega como null y «no» no explica nada.
+  @MinLength(3, { message: MENSAJE_MOTIVO })
+  @MaxLength(300, { message: `${MENSAJE_MOTIVO} Máximo 300 caracteres.` })
   motivoCancelacion?: string;
 
   @IsOptional()
-  @IsInt()
-  @Min(1)
+  @IsInt({ message: MENSAJE_COMENSALES })
+  @Min(1, { message: MENSAJE_COMENSALES })
+  @Max(50, { message: MENSAJE_COMENSALES })
   numComensales?: number;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true }, { message: MENSAJE_FECHA })
   fechaHora?: string;
 
   @IsOptional()
-  @IsInt()
+  @IsInt({ message: MENSAJE_MESA })
+  @Min(1, { message: MENSAJE_MESA })
   mesaId?: number;
 
   @IsOptional()

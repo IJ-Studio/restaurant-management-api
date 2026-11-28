@@ -1,9 +1,12 @@
+import { getPgErrorCode, resumenError } from '../common/database/pg-errors';
 import { ReglasService } from '../reglas/reglas.service';
 import {
   Injectable,
   BadRequestException,
   NotFoundException,
   Inject,
+  Logger,
+  InternalServerErrorException,
 } from '@nestjs/common';
 import { DRIZZLE } from '../../src/database/drizzle/constants';
 import type { DrizzleDB } from '../../src/database/drizzle/drizzle.provider';
@@ -103,23 +106,21 @@ function comensales(valor: unknown): number | undefined {
   return Number.isInteger(n) && n >= 1 && n <= 50 ? n : undefined;
 }
 
-/** Mensaje seguro para un error de Postgres/Drizzle, sin exponer el objeto. */
-function mensajeDeError(error: unknown): string {
-  if (error instanceof Error) return error.message;
-
-  if (typeof error === 'object' && error !== null) {
-    const cause = (error as { cause?: unknown }).cause;
-    if (cause instanceof Error) return cause.message;
-
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === 'string') return message;
-  }
-
-  return 'error desconocido';
+/**
+ * Un error que no es de reglas: los de Postgres con código los traduce el filtro global (400, 409,
+ * 422); el resto es un 500 genérico. Antes el mensaje interno (la consulta y sus parámetros) llegaba al
+ * cliente dentro de un 400.
+ */
+export function errorSinDetalle(error: unknown, mensaje: string): unknown {
+  return getPgErrorCode(error)
+    ? error
+    : new InternalServerErrorException(mensaje);
 }
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDB,
     private readonly reglas: ReglasService,
@@ -317,9 +318,10 @@ export class OrdersService {
       ) {
         throw error;
       }
-      console.error('Error real de Postgres (createOrderMesa):', error);
-      throw new BadRequestException(
-        `Error interno al procesar el pedido: ${mensajeDeError(error)}`,
+      this.logger.error(`createOrderMesa: ${resumenError(error)}`);
+      throw errorSinDetalle(
+        error,
+        'No se pudo procesar el pedido. Intenta de nuevo.',
       );
     }
   }
@@ -710,9 +712,10 @@ export class OrdersService {
 
       return Object.values(groupedOrders);
     } catch (error: unknown) {
-      console.error('Error real de Postgres (findOrdersByUser):', error);
-      throw new BadRequestException(
-        `Error al consultar las comandas de la mesa: ${mensajeDeError(error)}`,
+      this.logger.error(`findOrdersByUser: ${resumenError(error)}`);
+      throw errorSinDetalle(
+        error,
+        'No se pudieron consultar las comandas de la mesa.',
       );
     }
   }
@@ -774,12 +777,10 @@ export class OrdersService {
 
       return Object.values(groupedOrders);
     } catch (error: unknown) {
-      console.error(
-        'Error real de Postgres (findDeliveryOrdersByUser):',
+      this.logger.error(`findDeliveryOrdersByUser: ${resumenError(error)}`);
+      throw errorSinDetalle(
         error,
-      );
-      throw new BadRequestException(
-        `Error al consultar pedidos a domicilio: ${mensajeDeError(error)}`,
+        'No se pudieron consultar los pedidos a domicilio.',
       );
     }
   }
@@ -947,7 +948,7 @@ export class OrdersService {
 
       return Array.from(orderMap.values());
     } catch (error: unknown) {
-      console.error('Error al obtener órdenes recientes:', error);
+      this.logger.error(`órdenes recientes: ${resumenError(error)}`);
       throw new BadRequestException(
         'Error al cargar las órdenes para administración.',
       );

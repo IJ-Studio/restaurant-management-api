@@ -10,7 +10,7 @@ import {
   telefono,
   textoNegocio,
 } from './normalizar';
-import { NormalizarPipe } from './normalizar.pipe';
+import { excedeProfundidad, NormalizarPipe } from './normalizar.pipe';
 
 class Ejemplo {
   @TextoNegocio() @IsOptional() @IsString() nombre?: string | null;
@@ -91,5 +91,20 @@ describe('NormalizarPipe', () => {
       { type: 'body', metatype: Requerido },
     ) as Requerido;
     expect(r.nombre).toBe('');
+  });
+  it('un cuerpo con 10 000 niveles → 400 sin desbordar la pila (antes 500)', () => {
+    let hondo: Record<string, unknown> = { fin: 1 };
+    for (let i = 0; i < 10_000; i++) hondo = { a: hondo };
+    expect(() =>
+      pipe.transform(
+        { nombre: 'ana', extra: hondo },
+        { type: 'body', metatype: Ejemplo },
+      ),
+    ).toThrow('La información enviada tiene demasiados niveles anidados.');
+  });
+  it('un cuerpo normal con listas anidadas pasa', () => {
+    expect(excedeProfundidad({ items: [{ modificadores: [{ id: 1 }] }] })).toBe(
+      false,
+    );
   });
 });

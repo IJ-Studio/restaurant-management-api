@@ -23,8 +23,11 @@ export const LIMITES = {
 /** Letras de cualquier alfabeto; espacio, guion o apóstrofo solo entre letras (DV-03). */
 export const NOMBRE_PERSONA = /^\p{L}+(?:[ '’-]\p{L}+)*$/u;
 
-/** E.164 ya normalizado: México con 10 dígitos, otras ladas con 6 a 12 dígitos nacionales (DV-05). */
-export const TELEFONO_E164 = /^(?:\+52\d{10}|\+(?!52)[1-9]\d{7,14})$/;
+/**
+ * E.164 ya normalizado: México con 10 dígitos, otras ladas con 6 a 12 dígitos nacionales (DV-05).
+ * En México ningún número empieza con 0 ni 1 (las claves LADA van de 2 a 9): «0000000000» no es un teléfono.
+ */
+export const TELEFONO_E164 = /^(?:\+52[2-9]\d{9}|\+(?!52)[1-9]\d{7,14})$/;
 
 export const MENSAJES_CAMPOS = {
   nombre: (min: number, max: number) =>
