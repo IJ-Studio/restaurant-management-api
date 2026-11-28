@@ -12,7 +12,11 @@ import {
 } from 'class-validator';
 import { LIMITES, TextoMax } from '../../common/validacion/campos';
 import { TextoNegocio } from '../../common/normalizacion/normalizar';
-import { MENSAJE_FECHA, MENSAJE_MESA } from './create-reservation.dto';
+import {
+  MENSAJE_COMENSALES,
+  MENSAJE_FECHA,
+  MENSAJE_MESA,
+} from './create-reservation.dto';
 
 export const MENSAJE_MOTIVO = 'Escribe el motivo de la cancelación.';
 export const ESTATUS_RESERVA = [
@@ -45,9 +49,9 @@ export class UpdateReservationDto {
   motivoCancelacion?: string;
 
   @IsOptional()
-  @IsInt({ message: 'El número de personas debe ser de 1 a 50.' })
-  @Min(1, { message: 'El número de personas debe ser de 1 a 50.' })
-  @Max(50, { message: 'El número de personas debe ser de 1 a 50.' })
+  @IsInt({ message: MENSAJE_COMENSALES })
+  @Min(1, { message: MENSAJE_COMENSALES })
+  @Max(50, { message: MENSAJE_COMENSALES })
   numComensales?: number;
 
   @IsOptional()

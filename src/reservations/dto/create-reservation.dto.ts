@@ -25,6 +25,7 @@ import {
 
 export const MENSAJE_FECHA = 'Elige una fecha y hora válidas.';
 export const MENSAJE_MESA = 'Elige una mesa válida.';
+export const MENSAJE_COMENSALES = 'El número de personas debe ser de 1 a 50.';
 /** Canales que acepta el API (los del modelo de ausencias más «presencial» de la app del personal). */
 export const CANALES_RESERVA = [
   'web',
@@ -58,9 +59,10 @@ export class CreateReservationDto {
   @IsDateString({ strict: true }, { message: MENSAJE_FECHA })
   fechaHora: string; // ISO 8601; sin zona = hora del restaurante
 
-  @IsInt({ message: 'Número de comensales debe ser entero' })
-  @Min(1, { message: 'Debe haber al menos 1 comensal' })
-  @Max(50, { message: 'Máximo 50 comensales' })
+  // El mismo texto que /reglas, la web y la app (MENSAJES.comensales).
+  @IsInt({ message: MENSAJE_COMENSALES })
+  @Min(1, { message: MENSAJE_COMENSALES })
+  @Max(50, { message: MENSAJE_COMENSALES })
   numComensales: number;
 
   @IsOptional()
