@@ -26,6 +26,7 @@ import {
   desc,
   asc,
   ilike,
+  getTableColumns,
   type SQL,
 } from 'drizzle-orm';
 import { diasEntre, ReglasService } from '../reglas/reglas.service';
@@ -450,9 +451,11 @@ export class ReservationsService {
       const nombre = filters.clienteNombre.replace(/[\\%_]/g, '\\$&');
       conditions.push(ilike(reservaciones.clienteNombre, `%${nombre}%`));
     }
+    // mesaNumero («A03»): la web lo muestra y sin él decía «sin mesa» en todas (X-08).
     return await this.db
-      .select()
+      .select({ ...getTableColumns(reservaciones), mesaNumero: mesas.numero })
       .from(reservaciones)
+      .leftJoin(mesas, eq(reservaciones.mesaId, mesas.id))
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(reservaciones.fechaHora));
   }
