@@ -1,10 +1,19 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { eq, inArray, sql } from 'drizzle-orm';
 
 import { DRIZZLE } from '../database/drizzle/constants';
 import type { DrizzleDB } from '../database/drizzle/drizzle.provider';
-import { restaurante, systemSettings } from '../database/schema/public.schema';
-import type { ImagenSitioDto, SitioDto, TextosSitioDto } from './sitio.dto';
+import {
+  platillos,
+  restaurante,
+  systemSettings,
+} from '../database/schema/public.schema';
+import type {
+  ImagenSitioDto,
+  LandingSitioDto,
+  SitioDto,
+  TextosSitioDto,
+} from './sitio.dto';
 
 const CLAVE = 'sitio_imagenes';
 type Textos = { [K in keyof TextosSitioDto]-?: string | null };
@@ -12,6 +21,8 @@ type Imagenes = Pick<SitioDto, 'portada' | 'colorRespaldo'> & {
   login: ImagenSitioDto | null;
   registro: ImagenSitioDto | null;
   textos: Textos;
+  /** Platillos elegidos para la landing; vacío = la web elige sola. */
+  landing: { menu: number[]; galeria: number[] };
 };
 /** Sin configurar: la web usa sus imágenes locales con este color de respaldo. */
 const POR_DEFECTO: Imagenes = {
@@ -20,6 +31,7 @@ const POR_DEFECTO: Imagenes = {
   registro: null,
   colorRespaldo: '#2B2119',
   textos: { titulo: null, subtitulo: null, nosotros: null },
+  landing: { menu: [], galeria: [] },
 };
 const textoOVacio = (t?: string | null) => t?.trim() || null;
 
@@ -52,12 +64,18 @@ export class SitioService {
       ...guardado,
       // Lo guardado antes de existir los textos no los trae: se completa con vacíos.
       textos: { ...POR_DEFECTO.textos, ...guardado.textos },
+      landing: { ...POR_DEFECTO.landing, ...guardado.landing },
       telefono: config?.telefono ?? null,
       whatsapp: config?.whatsapp ?? null,
     };
   }
 
   async guardar(dto: SitioDto): Promise<Sitio> {
+    if (dto.landing) await this.validarPlatillos(dto.landing);
+    // Sin el bloque (cliente anterior) se conserva la selección guardada.
+    const landing = dto.landing
+      ? { menu: dto.landing.menu, galeria: dto.landing.galeria }
+      : (await this.obtener()).landing;
     const imagenes: Imagenes = {
       portada: dto.portada,
       login: dto.login ?? null,
@@ -68,6 +86,7 @@ export class SitioService {
         subtitulo: textoOVacio(dto.textos?.subtitulo),
         nosotros: textoOVacio(dto.textos?.nosotros),
       },
+      landing,
     };
     await this.db.transaction(async (tx) => {
       await tx
@@ -89,5 +108,24 @@ export class SitioService {
         await tx.insert(restaurante).values(telefonos);
     });
     return this.obtener();
+  }
+
+  /** Cada platillo elegido existe y está disponible; uno no puede ir en las dos secciones. */
+  private async validarPlatillos({ menu, galeria }: LandingSitioDto) {
+    if (menu.some((id) => galeria.includes(id)))
+      throw new BadRequestException(
+        'Un platillo no puede estar en «Platos de la casa» y en la galería a la vez.',
+      );
+    const ids = [...menu, ...galeria];
+    if (ids.length === 0) return;
+    const encontrados = await this.db
+      .select({ id: platillos.id })
+      .from(platillos)
+      .where(inArray(platillos.id, ids));
+    const hay = new Set(encontrados.map((p) => p.id));
+    if (ids.some((id) => !hay.has(id)))
+      throw new BadRequestException(
+        'Uno de los platillos elegidos ya no existe.',
+      );
   }
 }

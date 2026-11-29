@@ -302,11 +302,20 @@ describeLocal('reservaciones: matriz de validación contra el API local', () => 
   });
 
   describe('público: cuerpo', () => {
-    it('JSON roto → 400', async () => {
-      await rechazo(
+    it('JSON roto → 400 en español, sin el texto del parser', async () => {
+      const r = await rechazo(
         () => http('POST', '/reservations', undefined, '{"clienteNombre": '),
         400,
       );
+      expect(r.body.message).toBe(
+        'La información enviada no tiene un formato válido.',
+      );
+    });
+
+    it('«%FF» en la ruta → 400 en español', async () => {
+      const r = await http('GET', '/menu/items/%FF');
+      expect(r.status).toBe(400);
+      expect(r.body.message).toBe('La dirección tiene caracteres no válidos.');
     });
 
     it('Content-Type text/plain → 400, sin fila', async () => {

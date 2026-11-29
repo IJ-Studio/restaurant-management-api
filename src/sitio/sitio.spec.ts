@@ -113,6 +113,7 @@ describe('SitioService', () => {
       registro: null,
       colorRespaldo: '#2B2119',
       textos: { titulo: null, subtitulo: null, nosotros: null },
+      landing: { menu: [], galeria: [] },
       telefono: '+52 771 702 8172',
       whatsapp: null,
     });
@@ -139,6 +140,105 @@ describe('SitioService', () => {
       registro: null,
       textos: { titulo: 'Hola', subtitulo: null, nosotros: null },
       telefono: null,
+    });
+  });
+
+  describe('platillos de la landing', () => {
+    it('valida topes, repetidos e ids', async () => {
+      expect(
+        await errores({ ...valido, landing: { menu: [1, 2], galeria: [3] } }),
+      ).toEqual([]);
+      expect(
+        await errores({
+          ...valido,
+          landing: { menu: [1, 2, 3, 4, 5], galeria: [] },
+        }),
+      ).toContain('«Platos de la casa» admite hasta 4 platillos.');
+      expect(
+        await errores({ ...valido, landing: { menu: [1, 1], galeria: [] } }),
+      ).toContain('Un platillo no puede repetirse.');
+      expect(
+        await errores({ ...valido, landing: { menu: [0], galeria: [] } }),
+      ).toContain('El platillo no es válido.');
+      expect(
+        await errores({
+          ...valido,
+          landing: { menu: [], galeria: [1, 2, 3, 4] },
+        }),
+      ).toContain('La galería de «Nosotros» admite hasta 3 platillos.');
+    });
+
+    /** Base simulada: lo guardado, el restaurante y los platillos que existen. */
+    function base(guardado: unknown, existentes: number[]) {
+      const set = jest.fn();
+      const tx = {
+        insert: () => ({
+          values: (v: unknown) => {
+            set(v);
+            return { onConflictDoUpdate: () => Promise.resolve() };
+          },
+        }),
+        update: () => ({
+          set: () => ({ returning: () => Promise.resolve([{ id: 1 }]) }),
+        }),
+      };
+      const db = {
+        select: () => ({
+          from: (tabla: unknown) => ({
+            where: () => {
+              const lista = Promise.resolve(existentes.map((id) => ({ id })));
+              return Object.assign(lista, {
+                limit: () =>
+                  Promise.resolve(guardado ? [{ value: guardado }] : []),
+              });
+            },
+            limit: () => Promise.resolve([{ telefono: null, whatsapp: null }]),
+            tabla,
+          }),
+        }),
+        transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
+      };
+      return { s: new SitioService(db as never), set };
+    }
+
+    it('guarda la selección y la devuelve', async () => {
+      const { s, set } = base(null, [5, 7, 9]);
+      await s.guardar({
+        ...valido,
+        landing: { menu: [5, 7], galeria: [9] },
+      });
+      expect(
+        (set.mock.calls[0] as [{ value: { landing: unknown } }])[0].value
+          .landing,
+      ).toEqual({
+        menu: [5, 7],
+        galeria: [9],
+      });
+    });
+
+    it('un platillo que no existe o repetido entre secciones → 400', async () => {
+      const { s } = base(null, [5]);
+      await expect(
+        s.guardar({
+          ...valido,
+          landing: { menu: [5, 99], galeria: [] },
+        }),
+      ).rejects.toThrow('Uno de los platillos elegidos ya no existe.');
+      await expect(
+        s.guardar({ ...valido, landing: { menu: [5], galeria: [5] } }),
+      ).rejects.toThrow('a la vez');
+    });
+
+    it('sin el bloque landing (cliente anterior) conserva la selección guardada', async () => {
+      const { s, set } = base({ landing: { menu: [3], galeria: [4] } }, []);
+      await s.guardar(valido);
+      expect(
+        (set.mock.calls[0] as [{ value: { landing: unknown } }])[0].value
+          .landing,
+      ).toEqual({
+        menu: [3],
+        galeria: [4],
+      });
     });
   });
 });

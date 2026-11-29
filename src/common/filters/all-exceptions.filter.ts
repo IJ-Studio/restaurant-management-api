@@ -179,6 +179,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message =
         'Demasiados intentos seguidos. Espera un minuto y vuelve a intentarlo.';
     }
+    // Express no pudo decodificar un parámetro de la ruta (p. ej. «%FF»): texto en inglés.
+    if (status === 400 && message.startsWith('Failed to decode param')) {
+      message = 'La dirección tiene caracteres no válidos.';
+    }
 
     return {
       status,

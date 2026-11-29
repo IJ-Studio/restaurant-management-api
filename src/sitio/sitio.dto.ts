@@ -1,7 +1,10 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayUnique,
   IsArray,
+  IsInt,
+  Min,
   IsOptional,
   IsString,
   Matches,
@@ -53,6 +56,28 @@ export class TextosSitioDto {
   readonly nosotros?: string | null;
 }
 
+/**
+ * Platillos que el administrador elige para la landing, en su orden. Lista vacía = la web los elige
+ * sola (los de foto, uno por categoría). Los mismos topes que la maqueta: 4 y 3.
+ */
+export class LandingSitioDto {
+  @IsArray()
+  @ArrayMaxSize(4, { message: '«Platos de la casa» admite hasta 4 platillos.' })
+  @ArrayUnique({ message: 'Un platillo no puede repetirse.' })
+  @IsInt({ each: true, message: 'El platillo no es válido.' })
+  @Min(1, { each: true, message: 'El platillo no es válido.' })
+  readonly menu!: number[];
+
+  @IsArray()
+  @ArrayMaxSize(3, {
+    message: 'La galería de «Nosotros» admite hasta 3 platillos.',
+  })
+  @ArrayUnique({ message: 'Un platillo no puede repetirse.' })
+  @IsInt({ each: true, message: 'El platillo no es válido.' })
+  @Min(1, { each: true, message: 'El platillo no es válido.' })
+  readonly galeria!: number[];
+}
+
 export class SitioDto {
   @IsArray()
   @ArrayMaxSize(5, { message: 'La portada admite hasta 5 imágenes.' })
@@ -94,4 +119,10 @@ export class SitioDto {
   @ValidateNested()
   @Type(() => TextosSitioDto)
   readonly textos?: TextosSitioDto | null;
+
+  /** Sin este bloque se conserva la selección guardada (un cliente anterior no la borra). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LandingSitioDto)
+  readonly landing?: LandingSitioDto;
 }

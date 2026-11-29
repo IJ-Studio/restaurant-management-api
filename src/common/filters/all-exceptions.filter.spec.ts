@@ -275,4 +275,12 @@ describe('AllExceptionsFilter', () => {
       'Se cruza con otra reserva. Elige otra hora u otra mesa.',
     );
   });
+
+  it('«Failed to decode param» de Express → 400 en español', () => {
+    const { host, json } = createHost();
+    filter.catch(new HttpException("Failed to decode param '%FF'", 400), host);
+    expect(bodyOf(json).message).toBe(
+      'La dirección tiene caracteres no válidos.',
+    );
+  });
 });
