@@ -64,8 +64,8 @@ describe('SitioDto (P1.5)', () => {
       }),
     ).toEqual(
       expect.arrayContaining([
-        'El titular admite hasta 80 caracteres.',
-        '«Nosotros» admite hasta 600 caracteres.',
+        'El titular de la portada admite hasta 80 caracteres.',
+        'El párrafo de «Nosotros» admite hasta 600 caracteres.',
       ]),
     );
   });
@@ -112,7 +112,13 @@ describe('SitioService', () => {
       login: null,
       registro: null,
       colorRespaldo: '#2B2119',
-      textos: { titulo: null, subtitulo: null, nosotros: null },
+      textos: expect.objectContaining({
+        titulo: null,
+        subtitulo: null,
+        nosotros: null,
+        menuTitulo: null,
+        visitanosEntradilla: null,
+      }) as unknown,
       landing: { menu: [], galeria: [] },
       telefono: '+52 771 702 8172',
       whatsapp: null,
@@ -138,7 +144,11 @@ describe('SitioService', () => {
       portada: [imagen()],
       login: imagen(2),
       registro: null,
-      textos: { titulo: 'Hola', subtitulo: null, nosotros: null },
+      textos: expect.objectContaining({
+        titulo: 'Hola',
+        subtitulo: null,
+        nosotros: null,
+      }) as unknown,
       telefono: null,
     });
   });
@@ -240,5 +250,25 @@ describe('SitioService', () => {
         galeria: [4],
       });
     });
+  });
+
+  it('los textos de la landing se guardan como se escriben (sin pasar a mayúsculas) y con su tope por sección', async () => {
+    const dto = plainToInstance(SitioDto, {
+      ...valido,
+      textos: {
+        menuTitulo: '  Platos   de la casa ',
+        pedirEntradilla: 'Pide en tu mesa',
+      },
+    });
+    expect(dto.textos).toMatchObject({
+      menuTitulo: 'Platos de la casa',
+      pedirEntradilla: 'Pide en tu mesa',
+    });
+    expect(
+      await errores({
+        ...valido,
+        textos: { reservasEntradilla: 'z'.repeat(201) },
+      }),
+    ).toContain('La entradilla de reservas admite hasta 200 caracteres.');
   });
 });
