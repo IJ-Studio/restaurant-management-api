@@ -12,7 +12,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { TextoNegocio } from '../common/normalizacion/normalizar';
+import { Texto } from '../common/normalizacion/normalizar';
 
 /** Solo la nube del restaurante (D-18): nada de terceros. */
 export const URL_CLOUDINARY =
@@ -35,25 +35,155 @@ export class ImagenSitioDto {
   readonly alt!: string;
 }
 
-/** Textos de la landing; vacío o ausente = el texto de la web. */
+/**
+ * Textos de la landing; vacío o ausente = el texto de la web. Con `Texto` (recorta y normaliza) y no
+ * `TextoNegocio`: son frases, no nombres, y no se pasan a mayúsculas.
+ */
+export const TOPES_TEXTOS = {
+  titulo: 80,
+  subtitulo: 200,
+  nosotrosTitulo: 80,
+  nosotrosEntradilla: 200,
+  nosotros: 600,
+  nosotrosCierre: 300,
+  menuTitulo: 80,
+  menuEntradilla: 200,
+  promocionesTitulo: 80,
+  promocionesEntradilla: 200,
+  reservasTitulo: 80,
+  reservasEntradilla: 200,
+  pedirTitulo: 80,
+  pedirEntradilla: 200,
+  visitanosTitulo: 80,
+  visitanosEntradilla: 200,
+} as const;
+
 export class TextosSitioDto {
-  @TextoNegocio()
+  @Texto()
   @IsOptional()
   @IsString()
-  @MaxLength(80, { message: 'El titular admite hasta 80 caracteres.' })
+  @MaxLength(80, {
+    message: 'El titular de la portada admite hasta 80 caracteres.',
+  })
   readonly titulo?: string | null;
 
-  @TextoNegocio()
+  @Texto()
   @IsOptional()
   @IsString()
-  @MaxLength(200, { message: 'La entradilla admite hasta 200 caracteres.' })
+  @MaxLength(200, {
+    message: 'La entradilla de la portada admite hasta 200 caracteres.',
+  })
   readonly subtitulo?: string | null;
 
-  @TextoNegocio()
+  @Texto()
   @IsOptional()
   @IsString()
-  @MaxLength(600, { message: '«Nosotros» admite hasta 600 caracteres.' })
+  @MaxLength(80, {
+    message: 'El título de «Nosotros» admite hasta 80 caracteres.',
+  })
+  readonly nosotrosTitulo?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, {
+    message: 'La entradilla de «Nosotros» admite hasta 200 caracteres.',
+  })
+  readonly nosotrosEntradilla?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(600, {
+    message: 'El párrafo de «Nosotros» admite hasta 600 caracteres.',
+  })
   readonly nosotros?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300, {
+    message: 'La frase final de «Nosotros» admite hasta 300 caracteres.',
+  })
+  readonly nosotrosCierre?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80, { message: 'El título del menú admite hasta 80 caracteres.' })
+  readonly menuTitulo?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, {
+    message: 'La entradilla del menú admite hasta 200 caracteres.',
+  })
+  readonly menuEntradilla?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80, {
+    message: 'El título de promociones admite hasta 80 caracteres.',
+  })
+  readonly promocionesTitulo?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, {
+    message: 'La entradilla de promociones admite hasta 200 caracteres.',
+  })
+  readonly promocionesEntradilla?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80, {
+    message: 'El título de reservas admite hasta 80 caracteres.',
+  })
+  readonly reservasTitulo?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, {
+    message: 'La entradilla de reservas admite hasta 200 caracteres.',
+  })
+  readonly reservasEntradilla?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80, {
+    message: 'El título de «Pedir» admite hasta 80 caracteres.',
+  })
+  readonly pedirTitulo?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, {
+    message: 'La entradilla de «Pedir» admite hasta 200 caracteres.',
+  })
+  readonly pedirEntradilla?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80, {
+    message: 'El título de «Visítanos» admite hasta 80 caracteres.',
+  })
+  readonly visitanosTitulo?: string | null;
+
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, {
+    message: 'La entradilla de «Visítanos» admite hasta 200 caracteres.',
+  })
+  readonly visitanosEntradilla?: string | null;
 }
 
 /**

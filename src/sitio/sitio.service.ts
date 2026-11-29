@@ -8,6 +8,7 @@ import {
   restaurante,
   systemSettings,
 } from '../database/schema/public.schema';
+import { TOPES_TEXTOS } from './sitio.dto';
 import type {
   ImagenSitioDto,
   LandingSitioDto,
@@ -30,7 +31,9 @@ const POR_DEFECTO: Imagenes = {
   login: null,
   registro: null,
   colorRespaldo: '#2B2119',
-  textos: { titulo: null, subtitulo: null, nosotros: null },
+  textos: Object.fromEntries(
+    Object.keys(TOPES_TEXTOS).map((c) => [c, null]),
+  ) as Textos,
   landing: { menu: [], galeria: [] },
 };
 const textoOVacio = (t?: string | null) => t?.trim() || null;
@@ -81,11 +84,12 @@ export class SitioService {
       login: dto.login ?? null,
       registro: dto.registro ?? null,
       colorRespaldo: dto.colorRespaldo,
-      textos: {
-        titulo: textoOVacio(dto.textos?.titulo),
-        subtitulo: textoOVacio(dto.textos?.subtitulo),
-        nosotros: textoOVacio(dto.textos?.nosotros),
-      },
+      textos: Object.fromEntries(
+        Object.keys(TOPES_TEXTOS).map((c) => [
+          c,
+          textoOVacio(dto.textos?.[c as keyof TextosSitioDto]),
+        ]),
+      ) as Textos,
       landing,
     };
     await this.db.transaction(async (tx) => {
