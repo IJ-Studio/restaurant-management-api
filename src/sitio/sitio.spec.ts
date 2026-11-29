@@ -161,9 +161,22 @@ describe('SitioService', () => {
       expect(
         await errores({
           ...valido,
-          landing: { menu: [1, 2, 3, 4, 5], galeria: [] },
+          landing: {
+            menu: Array.from({ length: 13 }, (_, i) => i + 1),
+            galeria: [],
+          },
         }),
-      ).toContain('«Platos de la casa» admite hasta 4 platillos.');
+      ).toContain('«Platos de la casa» admite hasta 12 platillos.');
+      // Más de 4 ya se admite: la web los muestra en carrusel.
+      expect(
+        await errores({
+          ...valido,
+          landing: {
+            menu: Array.from({ length: 12 }, (_, i) => i + 1),
+            galeria: [],
+          },
+        }),
+      ).toEqual([]);
       expect(
         await errores({ ...valido, landing: { menu: [1, 1], galeria: [] } }),
       ).toContain('Un platillo no puede repetirse.');
@@ -173,9 +186,12 @@ describe('SitioService', () => {
       expect(
         await errores({
           ...valido,
-          landing: { menu: [], galeria: [1, 2, 3, 4] },
+          landing: {
+            menu: [],
+            galeria: Array.from({ length: 10 }, (_, i) => i + 1),
+          },
         }),
-      ).toContain('La galería de «Nosotros» admite hasta 3 platillos.');
+      ).toContain('La galería de «Nosotros» admite hasta 9 platillos.');
     });
 
     /** Base simulada: lo guardado, el restaurante y los platillos que existen. */
