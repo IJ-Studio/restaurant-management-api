@@ -1,11 +1,23 @@
-import { Controller, Get, INestApplication, Req } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  INestApplication,
+  Req,
+} from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { Request } from 'express';
 import { Server } from 'node:http';
 import request from 'supertest';
 
-import { BODY_LIMIT, configureHttp, parseTrustProxy } from './http.config';
+import {
+  BODY_LIMIT,
+  configureHttp,
+  erroresDelCuerpo,
+  MENSAJE_FORMATO,
+  parseTrustProxy,
+} from './http.config';
 
 @Controller('test-http')
 class TestHttpController {
@@ -86,5 +98,31 @@ describe('configureHttp', () => {
 
   it('declara un límite de body de 100 kb', () => {
     expect(BODY_LIMIT).toBe('100kb');
+  });
+});
+
+describe('erroresDelCuerpo', () => {
+  it('un JSON roto llega al filtro como 400 en español, no con el texto del parser', () => {
+    const next = jest.fn();
+    erroresDelCuerpo(
+      Object.assign(new SyntaxError('Unexpected end of JSON input'), {
+        type: 'entity.parse.failed',
+      }),
+      {} as never,
+      {} as never,
+      next,
+    );
+    const [[enviado]] = next.mock.calls as [[BadRequestException]];
+    expect(enviado).toBeInstanceOf(BadRequestException);
+    expect(enviado.message).toBe(MENSAJE_FORMATO);
+  });
+
+  it('otros errores (cuerpo demasiado grande) pasan tal cual', () => {
+    const next = jest.fn();
+    const grande = Object.assign(new Error('too large'), {
+      type: 'entity.too.large',
+    });
+    erroresDelCuerpo(grande, {} as never, {} as never, next);
+    expect(next).toHaveBeenCalledWith(grande);
   });
 });
