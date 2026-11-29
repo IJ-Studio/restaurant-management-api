@@ -188,19 +188,22 @@ export class TextosSitioDto {
 
 /**
  * Platillos que el administrador elige para la landing, en su orden. Lista vacía = la web los elige
- * sola (los de foto, uno por categoría). Los mismos topes que la maqueta: 4 y 3.
+ * sola (los de foto, uno por categoría). Si son más de los que caben, la web los muestra en carrusel.
  */
+export const MAX_LANDING = { menu: 12, galeria: 9 } as const;
 export class LandingSitioDto {
   @IsArray()
-  @ArrayMaxSize(4, { message: '«Platos de la casa» admite hasta 4 platillos.' })
+  @ArrayMaxSize(MAX_LANDING.menu, {
+    message: `«Platos de la casa» admite hasta ${MAX_LANDING.menu} platillos.`,
+  })
   @ArrayUnique({ message: 'Un platillo no puede repetirse.' })
   @IsInt({ each: true, message: 'El platillo no es válido.' })
   @Min(1, { each: true, message: 'El platillo no es válido.' })
   readonly menu!: number[];
 
   @IsArray()
-  @ArrayMaxSize(3, {
-    message: 'La galería de «Nosotros» admite hasta 3 platillos.',
+  @ArrayMaxSize(MAX_LANDING.galeria, {
+    message: `La galería de «Nosotros» admite hasta ${MAX_LANDING.galeria} platillos.`,
   })
   @ArrayUnique({ message: 'Un platillo no puede repetirse.' })
   @IsInt({ each: true, message: 'El platillo no es válido.' })
