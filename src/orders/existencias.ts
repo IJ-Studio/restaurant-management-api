@@ -8,8 +8,11 @@ import {
   ordenItems,
   platillos,
 } from '../database/schema/public.schema';
+import { registrarMovimiento } from '../inventario/movimientos';
 
-type Db = Pick<DrizzleDB, 'select' | 'update'>;
+type Db = Pick<DrizzleDB, 'select' | 'update' | 'insert'>;
+const referencia = (ordenId: string) =>
+  `Pedido ${ordenId.slice(0, 8).toUpperCase()}`;
 type Linea = { platilloId: number; cantidad: number };
 
 /** Suma por producto de inventario lo que piden los platillos ligados (cajitas). */
@@ -99,8 +102,17 @@ export async function descontarExistencias(
             )
           : eq(inventarioProductos.id, id),
       )
-      .returning({ id: inventarioProductos.id });
+      .returning({ stock: inventarioProductos.stock });
     if (estricto && filas.length === 0) throw agotado(nombre);
+    // shortcut: sin estricto (pago ya cobrado) se anota lo pedido aunque el tope en 0 reste menos.
+    if (filas[0])
+      await registrarMovimiento(tx, {
+        productoId: id,
+        tipo: 'venta',
+        cantidad: -cantidad,
+        existencias: filas[0].stock,
+        referencia: referencia(ordenId),
+      });
   }
   await tx
     .update(ordenes)
@@ -117,13 +129,23 @@ export async function devolverExistencias(tx: Db, ordenId: string) {
   if (!orden?.hecho) return;
   const total = await porProducto(tx, await lineasDe(tx, ordenId));
   for (const [id, { cantidad }] of total) {
-    await tx
+    const [fila] = await tx
       .update(inventarioProductos)
       .set({
         stock: sql`${inventarioProductos.stock} + ${String(cantidad)}`,
         lastUpdated: sql`now()`,
       })
-      .where(eq(inventarioProductos.id, id));
+      .where(eq(inventarioProductos.id, id))
+      .returning({ stock: inventarioProductos.stock });
+    if (fila)
+      await registrarMovimiento(tx, {
+        productoId: id,
+        tipo: 'devolucion',
+        cantidad,
+        existencias: fila.stock,
+        referencia: referencia(ordenId),
+        motivo: 'Pedido cancelado',
+      });
   }
   await tx
     .update(ordenes)

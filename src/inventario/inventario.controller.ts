@@ -42,24 +42,43 @@ export class InventarioController {
   }
 
   @Post('productos')
-  crearProducto(@Body(createStrictValidationPipe()) dto: ProductoDto) {
-    return this.servicio.crearProducto(dto);
+  crearProducto(
+    @Body(createStrictValidationPipe()) dto: ProductoDto,
+    @ActiveUser() usuario: ActiveUserData,
+  ) {
+    return this.servicio.crearProducto(dto, Number(usuario.id));
   }
 
   @Patch('productos/:id')
   actualizarProducto(
     @Param('id', ParseIntPipe) id: number,
     @Body(createStrictValidationPipe()) dto: ProductoDto,
+    @ActiveUser() usuario: ActiveUserData,
   ) {
-    return this.servicio.actualizarProducto(id, dto);
+    return this.servicio.actualizarProducto(id, dto, Number(usuario.id));
   }
 
   @Post('productos/:id/ajuste')
   ajustar(
     @Param('id', ParseIntPipe) id: number,
     @Body(createStrictValidationPipe()) dto: AjusteExistenciasDto,
+    @ActiveUser() usuario: ActiveUserData,
   ) {
-    return this.servicio.ajustarExistencias(id, dto.stock);
+    return this.servicio.ajustarExistencias(
+      id,
+      dto.stock,
+      Number(usuario.id),
+      dto.motivo,
+    );
+  }
+
+  /** Historial de existencias: `?productoId=` para uno solo. */
+  @Get('movimientos')
+  movimientos(
+    @Query('productoId', new ParseIntPipe({ optional: true }))
+    productoId?: number,
+  ) {
+    return this.servicio.movimientos(productoId);
   }
 
   @Delete('productos/:id')
@@ -110,16 +129,20 @@ export class InventarioController {
   }
 
   @Post('ordenes')
-  crearOrden(@Body(createStrictValidationPipe()) dto: OrdenCompraDto) {
-    return this.servicio.crearOrden(dto);
+  crearOrden(
+    @Body(createStrictValidationPipe()) dto: OrdenCompraDto,
+    @ActiveUser() usuario: ActiveUserData,
+  ) {
+    return this.servicio.crearOrden(dto, Number(usuario.id));
   }
 
   @Patch('ordenes/:id')
   actualizarOrden(
     @Param('id', ParseIntPipe) id: number,
     @Body(createStrictValidationPipe()) dto: OrdenCompraDto,
+    @ActiveUser() usuario: ActiveUserData,
   ) {
-    return this.servicio.actualizarOrden(id, dto);
+    return this.servicio.actualizarOrden(id, dto, Number(usuario.id));
   }
 
   @Delete('ordenes/:id')

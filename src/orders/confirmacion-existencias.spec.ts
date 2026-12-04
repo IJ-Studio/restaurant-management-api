@@ -15,6 +15,7 @@ import { OrdersService } from './orders.service';
 function bd(resultados: unknown[]) {
   const cola = [...resultados];
   const sets: unknown[] = [];
+  const valores: unknown[] = [];
   const cadena = () => {
     const c = {} as Record<string, jest.Mock> & PromiseLike<unknown>;
     for (const m of [
@@ -30,6 +31,10 @@ function bd(resultados: unknown[]) {
       sets.push(d);
       return c;
     });
+    c.values = jest.fn((d: unknown) => {
+      valores.push(d);
+      return c;
+    });
     (c as { then: PromiseLike<unknown>['then'] }).then = (ok, mal) =>
       Promise.resolve(cola.shift() ?? []).then(ok, mal);
     return c;
@@ -40,7 +45,7 @@ function bd(resultados: unknown[]) {
     insert: jest.fn(cadena),
   };
   db.transaction = (fn: (tx: unknown) => unknown) => fn(db);
-  return { db, sets, cola };
+  return { db, sets, valores, cola };
 }
 
 const reglas = {
@@ -79,16 +84,26 @@ describe('existencias de los platillos ligados al inventario (cajitas)', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('descuenta una sola vez y marca el pedido', async () => {
-    const { db, sets } = bd([
+  it('descuenta una sola vez, lo anota como venta y marca el pedido', async () => {
+    const { db, sets, valores } = bd([
       [{ hecho: false }],
       [{ platilloId: 10, cantidad: 2 }],
       [kids],
-      [{ id: 4 }], // update del inventario
+      [{ stock: '3.000' }], // update del inventario
+      [], // movimiento
       [], // marca del pedido
     ]);
-    await descontarExistencias(db as never, 'o-1');
+    await descontarExistencias(db as never, 'abcdef12-pedido');
     expect(sets.at(-1)).toEqual({ inventarioDescontado: true });
+    expect(valores).toEqual([
+      expect.objectContaining({
+        productoId: 4,
+        tipo: 'venta',
+        cantidad: '-2.000',
+        existencias: '3.000',
+        referencia: 'Pedido ABCDEF12',
+      }),
+    ]);
 
     const yaHecho = bd([[{ hecho: true }]]);
     await descontarExistencias(yaHecho.db as never, 'o-1');
@@ -109,15 +124,19 @@ describe('existencias de los platillos ligados al inventario (cajitas)', () => {
   });
 
   it('al cancelar devuelve lo descontado; si no se había descontado, nada', async () => {
-    const { db, sets } = bd([
+    const { db, sets, valores } = bd([
       [{ hecho: true }],
       [{ platilloId: 10, cantidad: 2 }],
       [kids],
+      [{ stock: '5.000' }],
       [],
       [],
     ]);
     await devolverExistencias(db as never, 'o-1');
     expect(sets.at(-1)).toEqual({ inventarioDescontado: false });
+    expect(valores).toEqual([
+      expect.objectContaining({ tipo: 'devolucion', cantidad: '2.000' }),
+    ]);
 
     const sinDescontar = bd([[{ hecho: false }]]);
     await devolverExistencias(sinDescontar.db as never, 'o-1');
