@@ -403,6 +403,41 @@ export class OperationsService {
     );
   }
 
+  /** Los cobros de la caja abierta, del más reciente al más antiguo, para ver el detalle de cada venta. */
+  async cobrosDeCaja(userId: number) {
+    const caja = await this.cajaAbierta(userId);
+    if (!caja) return [];
+    const filas = await this.db
+      .select({
+        id: pagos.id,
+        ordenId: pagos.ordenId,
+        folio: ordenes.folio,
+        mesa: mesas.numero,
+        tipo: ordenes.tipo,
+        monto: pagos.monto,
+        propina: pagos.propina,
+        metodo: metodosPago.nombre,
+        creadoEn: pagos.creadoEn,
+      })
+      .from(pagos)
+      .innerJoin(ordenes, eq(pagos.ordenId, ordenes.id))
+      .leftJoin(mesas, eq(ordenes.mesaId, mesas.id))
+      .leftJoin(metodosPago, eq(pagos.metodoPagoId, metodosPago.id))
+      .where(
+        and(
+          eq(pagos.cobradoPor, userId),
+          eq(pagos.estatus, 'completado'),
+          gte(pagos.creadoEn, caja.fechaApertura),
+        ),
+      )
+      .orderBy(desc(pagos.creadoEn));
+    return filas.map((f) => ({
+      ...f,
+      monto: Number(f.monto ?? 0),
+      propina: Number(f.propina ?? 0),
+    }));
+  }
+
   async abrirCaja(userId: number, dto: OpenCashDto) {
     if (await this.cajaAbierta(userId)) {
       throw new ConflictException(
