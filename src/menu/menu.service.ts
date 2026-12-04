@@ -6,7 +6,7 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
-import { eq, getTableColumns, type InferSelectModel } from 'drizzle-orm';
+import { eq, getTableColumns, sql, type InferSelectModel } from 'drizzle-orm';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 // 1. Importamos el Token correcto desde tus constantes
@@ -16,13 +16,27 @@ import * as schema from '../database/schema/public.schema';
 import { CreateMenuOrderDto } from './dto/create-menu-order.dto';
 
 // La carta es pública: el costo del platillo es dato interno del negocio y no sale por aquí.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const { precioCosto: _costo, ...COLUMNAS_PUBLICAS } = getTableColumns(
-  schema.platillos,
-);
+const {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  precioCosto: _costo,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  inventarioProductoId: _producto,
+  ...COLUMNAS_TABLA
+} = getTableColumns(schema.platillos);
+/**
+ * Un platillo ligado al inventario (cajitas) sin existencias sale como no disponible: la web y la
+ * app ya lo muestran agotado y no dejan pedirlo.
+ */
+const COLUMNAS_PUBLICAS = {
+  ...COLUMNAS_TABLA,
+  disponible:
+    sql<boolean>`(${schema.platillos.disponible} and (${schema.platillos.inventarioProductoId} is null or exists (select 1 from ${schema.inventarioProductos} ip where ip.id = ${schema.platillos.inventarioProductoId} and ip.active and ip.stock >= 1)))`.as(
+      'disponible',
+    ),
+};
 type PlatilloPublico = Omit<
   InferSelectModel<typeof schema.platillos>,
-  'precioCosto'
+  'precioCosto' | 'inventarioProductoId'
 >;
 
 @Injectable()

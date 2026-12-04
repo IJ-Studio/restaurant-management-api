@@ -98,8 +98,14 @@ describe('PagosService.crearIntentoPago (DT-16)', () => {
       estatus: 'pendiente',
       total: '50.00',
     };
-    // orden, cliente del usuario y búsqueda de la dirección (no la encuentra para cli-7).
-    const { service, create, set } = setup([[propia], [{ id: 'cli-7' }], []]);
+    // orden, cliente del usuario, platillos del pedido (ninguno) y búsqueda de la dirección
+    // (no la encuentra para cli-7).
+    const { service, create, set } = setup([
+      [propia],
+      [{ id: 'cli-7' }],
+      [],
+      [],
+    ]);
 
     await expect(
       service.crearIntentoPago(
@@ -119,7 +125,12 @@ describe('PagosService.crearIntentoPago (DT-16)', () => {
       estatus: 'pendiente',
       total: '50.00',
     };
-    const { service, set } = setup([[propia], [{ id: 'cli-7' }], [{ id: 5 }]]);
+    const { service, set } = setup([
+      [propia],
+      [{ id: 'cli-7' }],
+      [], // platillos del pedido
+      [{ id: 5 }],
+    ]);
 
     await service.crearIntentoPago(
       { ordenId: 'orden-1', direccionId: 5 },

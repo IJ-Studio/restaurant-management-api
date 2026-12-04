@@ -122,6 +122,7 @@ describe('SitioService', () => {
       landing: { menu: [], galeria: [] },
       telefono: '+52 771 702 8172',
       whatsapp: null,
+      direccion: null,
     });
   });
 

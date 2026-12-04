@@ -24,7 +24,15 @@ import {
 import { diaLocal } from '../reglas/horario';
 
 import { users } from '../../src/database/schema/public.schema';
-import { STAFF_ROLES } from '../common/constants/roles';
+import { ROLES, STAFF_ROLES } from '../common/constants/roles';
+import {
+  descontarExistencias,
+  devolverExistencias,
+  verificarExistencias,
+} from './existencias';
+
+/** Quienes confirman en la mesa un pedido del cliente: el piso y el admin. */
+const CONFIRMAN_EN_MESA: number[] = [ROLES.ADMIN, ROLES.MESERO, ROLES.CAJERO];
 
 import type { InferSelectModel } from 'drizzle-orm';
 
@@ -38,6 +46,8 @@ type OrdenMesaAgrupada = {
   estatus: string | null;
   total: string | null;
   tiempoApertura: string | null;
+  confirmadoMeseroEn: string | null;
+  confirmadoClienteEn: string | null;
   ordenItems: Array<{
     id: number;
     cantidad: number;
@@ -76,6 +86,11 @@ type OrdenReciente = {
   items: Array<{ nombre: string; cantidad: number; notas: string | null }>;
   /** Nota general para cocina. */
   notasCocina: string | null;
+  tipo: string;
+  /** Mesero que confirmó el pedido en la mesa y cuándo; luego, cuándo lo confirmó el cliente. */
+  confirmadoPor: string | null;
+  confirmadoMeseroEn: string | null;
+  confirmadoClienteEn: string | null;
 };
 
 type ItemPedido = {
@@ -246,6 +261,7 @@ export class OrdersService {
         );
       }
     }
+    await verificarExistencias(this.db, items);
     // El carrito a domicilio se valida al pagar; un pedido de mesa va directo a cocina.
     if (!esDomicilio) await this.reglas.validarCocinaAbierta();
   }
@@ -573,16 +589,97 @@ export class OrdersService {
       );
     }
 
-    await this.db
-      .update(ordenes)
-      .set({ estatus: 'abierta', tiempoApertura: new Date().toISOString() })
-      .where(eq(ordenes.id, ordenId));
+    // El pedido que levanta el personal ya está confirmado en la mesa; el del cliente espera
+    // a que el mesero lo confirme ('por_confirmar') y cocina aún no lo ve.
+    const porPersonal = CONFIRMAN_EN_MESA.includes(requester.roleId);
+    const ahora = new Date().toISOString();
+    await this.db.transaction(async (tx) => {
+      await descontarExistencias(tx, ordenId);
+      await tx
+        .update(ordenes)
+        .set(
+          porPersonal
+            ? {
+                estatus: 'abierta',
+                tiempoApertura: ahora,
+                confirmadoMeseroEn: ahora,
+                confirmadoMeseroPor: requester.id,
+              }
+            : { estatus: 'por_confirmar', tiempoApertura: ahora },
+        )
+        .where(and(eq(ordenes.id, ordenId), eq(ordenes.estatus, 'pendiente')));
+    });
 
     return {
       success: true,
-      message: 'Tu pedido fue enviado a cocina.',
+      message: porPersonal
+        ? 'Tu pedido fue enviado a cocina.'
+        : 'Tu pedido quedó enviado: el mesero pasará a confirmarlo y entonces irá a cocina.',
+      ordenId,
+      estatus: porPersonal ? 'abierta' : 'por_confirmar',
+    };
+  }
+
+  /** El mesero confirma en la mesa el pedido del cliente: pasa a cocina ('abierta'). */
+  async confirmarPorMesero(ordenId: string, requester: OrderRequester) {
+    const ahora = new Date().toISOString();
+    const [fila] = await this.db
+      .update(ordenes)
+      .set({
+        estatus: 'abierta',
+        // Cocina mide la espera desde que el pedido le llega.
+        tiempoApertura: ahora,
+        confirmadoMeseroEn: ahora,
+        confirmadoMeseroPor: requester.id,
+        actualizadoEn: ahora,
+      })
+      .where(
+        and(
+          eq(ordenes.id, ordenId),
+          eq(ordenes.tipo, 'mesa'),
+          eq(ordenes.estatus, 'por_confirmar'),
+        ),
+      )
+      .returning({ id: ordenes.id });
+    if (!fila) {
+      const [orden] = await this.db
+        .select({ estatus: ordenes.estatus })
+        .from(ordenes)
+        .where(eq(ordenes.id, ordenId));
+      if (!orden) throw new NotFoundException('La orden no existe.');
+      throw new BadRequestException(
+        'Este pedido no está esperando confirmación del mesero.',
+      );
+    }
+    return {
+      success: true,
+      message: 'Pedido confirmado: va a cocina.',
       ordenId,
     };
+  }
+
+  /** El cliente confirma que el mesero ya le confirmó el pedido. */
+  async confirmarPorCliente(ordenId: string, requester: OrderRequester) {
+    const [orden] = await this.db
+      .select()
+      .from(ordenes)
+      .where(eq(ordenes.id, ordenId))
+      .limit(1);
+    if (!orden) throw new NotFoundException('La orden no existe.');
+    await this.verificarAccesoOrden(orden, requester);
+    if (orden.tipo !== 'mesa' || !orden.confirmadoMeseroEn) {
+      throw new BadRequestException(
+        'El mesero todavía no ha confirmado este pedido.',
+      );
+    }
+    const confirmadoClienteEn =
+      orden.confirmadoClienteEn ?? new Date().toISOString();
+    if (!orden.confirmadoClienteEn)
+      await this.db
+        .update(ordenes)
+        .set({ confirmadoClienteEn })
+        .where(eq(ordenes.id, ordenId));
+    return { success: true, ordenId, confirmadoClienteEn };
   }
 
   // FIX (nuevo): quita un producto individual de un pedido, mesa o
@@ -671,6 +768,8 @@ export class OrdersService {
           estatus: ordenes.estatus,
           total: ordenes.total,
           tiempoApertura: ordenes.tiempoApertura,
+          confirmadoMeseroEn: ordenes.confirmadoMeseroEn,
+          confirmadoClienteEn: ordenes.confirmadoClienteEn,
           itemId: ordenItems.id,
           cantidad: ordenItems.cantidad,
           precioUnitario: ordenItems.precioUnitario,
@@ -693,6 +792,8 @@ export class OrdersService {
             estatus: row.estatus,
             total: row.total,
             tiempoApertura: row.tiempoApertura,
+            confirmadoMeseroEn: row.confirmadoMeseroEn,
+            confirmadoClienteEn: row.confirmadoClienteEn,
             ordenItems: [],
           };
         }
@@ -802,37 +903,41 @@ export class OrdersService {
 
     await this.verificarAccesoOrden(orden, requester);
 
-    if (orden.estatus !== 'abierta') {
+    if (orden.estatus !== 'abierta' && orden.estatus !== 'por_confirmar') {
       throw new BadRequestException(
         `No se puede cancelar una comanda en estado: ${orden.estatus}.`,
       );
     }
 
-    if (!orden.tiempoApertura) {
+    // Mientras el mesero no lo confirma, cocina no lo ha visto: se cancela sin límite de tiempo.
+    if (orden.estatus === 'abierta' && !orden.tiempoApertura) {
       throw new BadRequestException(
         'No se pudo determinar el tiempo de apertura de la comanda.',
       );
     }
 
-    const tiempoApertura = new Date(orden.tiempoApertura);
+    const tiempoApertura = new Date(orden.tiempoApertura ?? Date.now());
     const ahora = new Date();
     const diferenciaMs = ahora.getTime() - tiempoApertura.getTime();
 
-    if (diferenciaMs > 2 * 60 * 1000) {
+    if (orden.estatus === 'abierta' && diferenciaMs > 2 * 60 * 1000) {
       throw new BadRequestException(
         'El tiempo límite de 2 minutos para revocar el pedido ha expirado.',
       );
     }
 
-    await this.db
-      .update(ordenes)
-      .set({
-        estatus: 'cancelada',
-        motivoCancelacion: motivo,
-        canceladoPor: requester.id,
-        canceladoEn: new Date().toISOString(),
-      })
-      .where(eq(ordenes.id, ordenId));
+    await this.db.transaction(async (tx) => {
+      await devolverExistencias(tx, ordenId);
+      await tx
+        .update(ordenes)
+        .set({
+          estatus: 'cancelada',
+          motivoCancelacion: motivo,
+          canceladoPor: requester.id,
+          canceladoEn: new Date().toISOString(),
+        })
+        .where(eq(ordenes.id, ordenId));
+    });
 
     return {
       success: true,
@@ -841,8 +946,15 @@ export class OrdersService {
   }
   // NUEVO: Obtener órdenes recientes para administración
   // Dentro de la clase OrdersService
-  async getRecentOrdersForAdmin(): Promise<OrdenReciente[]> {
+  /**
+   * `incluirPorConfirmar`: también los pedidos de mesa que esperan al mesero (paneles web de sala
+   * y admin). Sin él (cocina y la app móvil) no salen: cocina no los prepara todavía.
+   */
+  async getRecentOrdersForAdmin(
+    incluirPorConfirmar = false,
+  ): Promise<OrdenReciente[]> {
     const mesero = alias(users, 'mesero');
+    const confirmo = alias(users, 'confirmo');
     try {
       // «Hoy» en la hora del restaurante, no la del servidor (Render corre en UTC: con la
       // medianoche UTC, a las 18:00 de México desaparecían los pedidos abiertos antes).
@@ -864,6 +976,9 @@ export class OrdersService {
             // Activos = siguen en el restaurante: sin cancelados, completados ni pagados.
             // "entregada" se queda porque falta cobrarla.
             sql`${ordenes.estatus} NOT IN ('cancelada', 'completada', 'pagada')`,
+            incluirPorConfirmar
+              ? undefined
+              : sql`${ordenes.estatus} <> 'por_confirmar'`,
             sql`${ordenes.tiempoApertura} >= ${inicioDia}`,
             sql`${ordenes.tiempoApertura} < ${finDia}`,
           ),
@@ -892,11 +1007,19 @@ export class OrdersService {
           tipo: ordenes.tipo,
           status: ordenes.estatus,
           total: ordenes.total,
+          confirmadoPor: sql<
+            string | null
+          >`CONCAT(${confirmo.name}, ' ', ${confirmo.lastname})`.as(
+            'confirmado_por',
+          ),
+          confirmadoMeseroEn: ordenes.confirmadoMeseroEn,
+          confirmadoClienteEn: ordenes.confirmadoClienteEn,
         })
         .from(ordenes)
         .leftJoin(clientes, eq(ordenes.clienteId, clientes.id))
         .leftJoin(users, eq(clientes.userId, users.id))
         .leftJoin(mesero, eq(ordenes.atendidoPor, mesero.id))
+        .leftJoin(confirmo, eq(ordenes.confirmadoMeseroPor, confirmo.id))
         .leftJoin(mesas, eq(ordenes.mesaId, mesas.id))
         .leftJoin(ordenItems, eq(ordenes.id, ordenItems.ordenId))
         .leftJoin(platillos, eq(ordenItems.platilloId, platillos.id))
@@ -935,6 +1058,10 @@ export class OrdersService {
             openedAt: row.time ? new Date(row.time).toISOString() : null,
             items: [],
             notasCocina: row.notasCocina ?? null,
+            tipo: row.tipo,
+            confirmadoPor: row.confirmadoPor?.trim() || null,
+            confirmadoMeseroEn: row.confirmadoMeseroEn ?? null,
+            confirmadoClienteEn: row.confirmadoClienteEn ?? null,
           });
         }
         if (row.item) {

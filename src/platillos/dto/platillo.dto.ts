@@ -12,6 +12,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { TextoNegocio } from '../../common/normalizacion/normalizar';
 
@@ -75,6 +76,13 @@ export class ActualizarPlatilloDto {
   @ArrayMaxSize(5)
   @IsIn(Object.keys(ETIQUETAS_PLATILLO), { each: true })
   readonly tags?: string[];
+
+  /** Producto de inventario que descuenta cada venta (cajitas); `null` lo desliga. */
+  @IsOptional()
+  @ValidateIf((_: object, v: unknown) => v !== null)
+  @IsInt()
+  @Min(1)
+  readonly inventario_producto_id?: number | null;
 }
 
 /**
@@ -131,4 +139,11 @@ export class CrearPlatilloDto {
   @ArrayMaxSize(5)
   @IsIn(Object.keys(ETIQUETAS_PLATILLO), { each: true })
   readonly tags?: string[];
+
+  /** Producto de inventario que descuenta cada venta (cajitas); `null` lo desliga. */
+  @IsOptional()
+  @ValidateIf((_: object, v: unknown) => v !== null)
+  @IsInt()
+  @Min(1)
+  readonly inventario_producto_id?: number | null;
 }
