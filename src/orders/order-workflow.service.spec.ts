@@ -138,6 +138,36 @@ describe('OrderWorkflowService', () => {
       });
     });
 
+    it('cada pago dice lo que dio el cliente y el cambio que se le regresó', async () => {
+      const { service } = setup([
+        [orden()],
+        [{ numero: 'S01' }],
+        [],
+        [
+          {
+            id: 1,
+            monto: '200.00',
+            propina: '20.00',
+            cambio: '280.00',
+            referencia: null,
+            creadoEn: '2026-12-04T23:19:00Z',
+            metodo: 'Efectivo',
+            cajeroNombre: 'Cajero',
+            cajeroApellido: 'Prueba',
+          },
+        ],
+      ]);
+      const detalle = await service.obtenerDetalle('orden-1');
+      expect(detalle.pagos).toEqual([
+        expect.objectContaining({
+          metodo: 'Efectivo',
+          recibido: '500.00',
+          cambio: '280.00',
+          cajero: 'Cajero Prueba',
+        }),
+      ]);
+    });
+
     it('un pedido a domicilio no tiene mesa', async () => {
       const { service } = setup([
         [orden({ mesaId: null, tipo: 'domicilio' })],

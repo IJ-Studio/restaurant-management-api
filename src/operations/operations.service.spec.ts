@@ -319,6 +319,29 @@ describe('corte de caja', () => {
     { monto: '100.00', propina: '0', tipo: 'digital', metodo: 'Mercado Pago' },
   ];
 
+  it('los cobros de la caja: solo con caja abierta, con importes en número', async () => {
+    await expect(setup([[]]).service.cobrosDeCaja(2)).resolves.toEqual([]);
+    const cobros = await setup([
+      [abierta],
+      [
+        {
+          id: 5,
+          ordenId: 'o-1',
+          folio: 'QJT-000001',
+          mesa: 'S01',
+          tipo: 'mesa',
+          monto: '200.00',
+          propina: '20.00',
+          metodo: 'Efectivo',
+          creadoEn: '2026-10-28T15:00:00Z',
+        },
+      ],
+    ]).service.cobrosDeCaja(2);
+    expect(cobros).toEqual([
+      expect.objectContaining({ ordenId: 'o-1', monto: 200, propina: 20 }),
+    ]);
+  });
+
   it('sin caja abierta lo dice', async () => {
     await expect(setup([[]]).service.cajaActual(2)).resolves.toEqual({
       abierta: false,
