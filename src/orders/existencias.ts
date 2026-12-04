@@ -77,6 +77,7 @@ export async function descontarExistencias(
   tx: Db,
   ordenId: string,
   estricto = true,
+  usuarioId?: number,
 ) {
   const [orden] = await tx
     .select({ hecho: ordenes.inventarioDescontado })
@@ -112,6 +113,7 @@ export async function descontarExistencias(
         cantidad: -cantidad,
         existencias: filas[0].stock,
         referencia: referencia(ordenId),
+        usuarioId,
       });
   }
   await tx
@@ -121,7 +123,11 @@ export async function descontarExistencias(
 }
 
 /** Al cancelar: devuelve al inventario lo que el pedido había restado. */
-export async function devolverExistencias(tx: Db, ordenId: string) {
+export async function devolverExistencias(
+  tx: Db,
+  ordenId: string,
+  usuarioId?: number,
+) {
   const [orden] = await tx
     .select({ hecho: ordenes.inventarioDescontado })
     .from(ordenes)
@@ -145,6 +151,7 @@ export async function devolverExistencias(tx: Db, ordenId: string) {
         existencias: fila.stock,
         referencia: referencia(ordenId),
         motivo: 'Pedido cancelado',
+        usuarioId,
       });
   }
   await tx

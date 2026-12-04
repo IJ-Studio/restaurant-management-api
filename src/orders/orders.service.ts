@@ -594,7 +594,7 @@ export class OrdersService {
     const porPersonal = CONFIRMAN_EN_MESA.includes(requester.roleId);
     const ahora = new Date().toISOString();
     await this.db.transaction(async (tx) => {
-      await descontarExistencias(tx, ordenId);
+      await descontarExistencias(tx, ordenId, true, requester.id);
       await tx
         .update(ordenes)
         .set(
@@ -927,7 +927,7 @@ export class OrdersService {
     }
 
     await this.db.transaction(async (tx) => {
-      await devolverExistencias(tx, ordenId);
+      await devolverExistencias(tx, ordenId, requester.id);
       await tx
         .update(ordenes)
         .set({
