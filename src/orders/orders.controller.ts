@@ -168,8 +168,12 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(ROLES.ADMIN, ROLES.CAJERO, ROLES.MESERO, ROLES.COCINA)
   @Get('admin/recent')
-  async getRecentOrdersForAdmin() {
-    return await this.ordersService.getRecentOrdersForAdmin();
+  async getRecentOrdersForAdmin(
+    @Query('incluirPorConfirmar') incluirPorConfirmar?: string,
+  ) {
+    return await this.ordersService.getRecentOrdersForAdmin(
+      incluirPorConfirmar === '1' || incluirPorConfirmar === 'true',
+    );
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -222,6 +226,34 @@ export class OrdersController {
       this.requester(user),
     );
     return this.changed('status', id, result, dto.estatus);
+  }
+
+  // El mesero confirma en la mesa el pedido del cliente; entonces pasa a cocina.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(ROLES.ADMIN, ROLES.CAJERO, ROLES.MESERO)
+  @Post(':id/confirmar-mesero')
+  async confirmarPorMesero(
+    @Param('id', ParseUUIDPipe) id: string,
+    @ActiveUser() user: ActiveUserData,
+  ) {
+    const result = await this.ordersService.confirmarPorMesero(
+      id,
+      this.requester(user),
+    );
+    return this.changed('status', id, result, 'abierta');
+  }
+
+  // El cliente confirma que el mesero ya le confirmó su pedido.
+  @Post(':id/confirmar-cliente')
+  async confirmarPorCliente(
+    @Param('id', ParseUUIDPipe) id: string,
+    @ActiveUser() user: ActiveUserData,
+  ) {
+    const result = await this.ordersService.confirmarPorCliente(
+      id,
+      this.requester(user),
+    );
+    return this.changed('status', id, result);
   }
 
   // Cobro en caja (efectivo o terminal física). El monto sale de la orden.

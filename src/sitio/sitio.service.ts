@@ -41,6 +41,7 @@ const textoOVacio = (t?: string | null) => t?.trim() || null;
 export type Sitio = Imagenes & {
   telefono: string | null;
   whatsapp: string | null;
+  direccion: string | null;
 };
 
 /** Imágenes y textos de la landing, fotos de login y registro, y teléfono/WhatsApp (P1.5). */
@@ -58,6 +59,7 @@ export class SitioService {
       .select({
         telefono: restaurante.telefono,
         whatsapp: restaurante.whatsapp,
+        direccion: restaurante.direccion,
       })
       .from(restaurante)
       .limit(1);
@@ -70,6 +72,7 @@ export class SitioService {
       landing: { ...POR_DEFECTO.landing, ...guardado.landing },
       telefono: config?.telefono ?? null,
       whatsapp: config?.whatsapp ?? null,
+      direccion: config?.direccion ?? null,
     };
   }
 
@@ -103,6 +106,8 @@ export class SitioService {
       const telefonos = {
         telefono: dto.telefono.trim(),
         whatsapp: dto.whatsapp?.trim() || null,
+        // Sin dirección (cliente anterior) se conserva la guardada.
+        ...(dto.direccion?.trim() ? { direccion: dto.direccion.trim() } : {}),
       };
       const actualizadas = await tx
         .update(restaurante)

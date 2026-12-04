@@ -20,10 +20,15 @@ import {
   metodosPagoGuardados,
   perfilesFacturacion,
   ordenes,
+  ordenItems,
   pagos,
   facturas,
   reembolsos,
 } from '../database/schema/public.schema';
+import {
+  descontarExistencias,
+  verificarExistencias,
+} from '../orders/existencias';
 import { stripeEvents } from '../database/schema/stripe-events.schema';
 import { solicitudesFactura } from '../database/schema/solicitudes-factura.schema';
 import { eq, and, sql } from 'drizzle-orm';
@@ -526,6 +531,17 @@ export class PagosService {
       }
       // Un pedido a domicilio del cliente se acepta solo con cocina abierta (Fase 3).
       await this.reglas?.validarCocinaAbierta();
+      // Las cajitas (platillos ligados al inventario) tienen que alcanzar antes de cobrar.
+      await verificarExistencias(
+        this.db,
+        await this.db
+          .select({
+            platilloId: ordenItems.platilloId,
+            cantidad: ordenItems.cantidad,
+          })
+          .from(ordenItems)
+          .where(eq(ordenItems.ordenId, orden.id)),
+      );
     }
 
     // Validación para evitar null en el total
@@ -709,6 +725,8 @@ export class PagosService {
             : { actualizadoEn: ahora },
         )
         .where(eq(ordenes.id, ordenId));
+      // Ya cobrado: se descuenta aunque no alcance (se verificó al crear el cobro).
+      if (cubre) await descontarExistencias(tx, ordenId, false);
       return 'registrado' as const;
     });
 

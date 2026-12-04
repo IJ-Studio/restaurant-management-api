@@ -640,6 +640,7 @@ export class PlatillosService {
 
   /** Alta de un platillo desde la carta del admin (D-31). */
   async crear(dto: CrearPlatilloDto): Promise<{ id: number }> {
+    await this.validarProducto(dto.inventario_producto_id);
     const [fila] = await this.db
       .insert(schema.platillos)
       .values({
@@ -657,6 +658,7 @@ export class PlatillosService {
     id: number,
     dto: ActualizarPlatilloDto,
   ): Promise<{ success: true }> {
+    await this.validarProducto(dto.inventario_producto_id);
     const cambios = columnasDe(dto);
     if (Object.keys(cambios).length === 0)
       throw new BadRequestException('No hay cambios que guardar.');
@@ -668,6 +670,16 @@ export class PlatillosService {
     if (filas.length === 0)
       throw new NotFoundException('El platillo no existe.');
     return { success: true };
+  }
+
+  private async validarProducto(id?: number | null) {
+    if (id === undefined || id === null) return;
+    const [p] = await this.db
+      .select({ id: schema.inventarioProductos.id })
+      .from(schema.inventarioProductos)
+      .where(eq(schema.inventarioProductos.id, id));
+    if (!p)
+      throw new BadRequestException('Ese producto de inventario no existe.');
   }
 
   /** Borrado definitivo; si algún pedido lo usa, 409: se agota en lugar de borrarse. */
@@ -698,6 +710,8 @@ function columnasDe(dto: ActualizarPlatilloDto) {
   if (dto.tiempo_preparacion !== undefined)
     c.tiempoPreparacion = dto.tiempo_preparacion;
   if (dto.imagen_url !== undefined) c.imagenUrl = dto.imagen_url;
+  if (dto.inventario_producto_id !== undefined)
+    c.inventarioProductoId = dto.inventario_producto_id;
   if (dto.tags !== undefined) {
     for (const [etiqueta, columna] of Object.entries(ETIQUETAS_PLATILLO))
       c[columna] = dto.tags.includes(etiqueta);
