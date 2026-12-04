@@ -19,6 +19,7 @@ import {
   platillos,
   clientes,
   mesas,
+  pagos,
   restaurante,
 } from '../../src/database/schema/public.schema';
 import { diaLocal } from '../reglas/horario';
@@ -80,6 +81,8 @@ type OrdenReciente = {
   table: string;
   status: string | null;
   total: number;
+  /** Lo ya cobrado (una cuenta dividida puede ir a medias): la caja muestra lo que falta. */
+  pagado: number;
   /** Hora de apertura en ISO 8601 (la app calcula tiempos de espera). */
   openedAt: string | null;
   /** Todos los platillos del pedido (cocina los necesita para preparar). */
@@ -1007,6 +1010,7 @@ export class OrdersService {
           tipo: ordenes.tipo,
           status: ordenes.estatus,
           total: ordenes.total,
+          pagado: sql<string>`(select coalesce(sum(${pagos.monto}), 0) from ${pagos} where ${pagos.ordenId} = ${ordenes.id} and ${pagos.estatus} = 'completado')`,
           confirmadoPor: sql<
             string | null
           >`CONCAT(${confirmo.name}, ' ', ${confirmo.lastname})`.as(
@@ -1055,6 +1059,7 @@ export class OrdersService {
                 : 'N/A',
             status: row.status,
             total: Number(row.total ?? 0),
+            pagado: Number(row.pagado ?? 0),
             openedAt: row.time ? new Date(row.time).toISOString() : null,
             items: [],
             notasCocina: row.notasCocina ?? null,
