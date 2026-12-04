@@ -93,7 +93,7 @@ describe('existencias de los platillos ligados al inventario (cajitas)', () => {
       [], // movimiento
       [], // marca del pedido
     ]);
-    await descontarExistencias(db as never, 'abcdef12-pedido');
+    await descontarExistencias(db as never, 'abcdef12-pedido', true, 7);
     expect(sets.at(-1)).toEqual({ inventarioDescontado: true });
     expect(valores).toEqual([
       expect.objectContaining({
@@ -102,6 +102,7 @@ describe('existencias de los platillos ligados al inventario (cajitas)', () => {
         cantidad: '-2.000',
         existencias: '3.000',
         referencia: 'Pedido ABCDEF12',
+        usuarioId: 7,
       }),
     ]);
 
@@ -132,10 +133,14 @@ describe('existencias de los platillos ligados al inventario (cajitas)', () => {
       [],
       [],
     ]);
-    await devolverExistencias(db as never, 'o-1');
+    await devolverExistencias(db as never, 'o-1', 9);
     expect(sets.at(-1)).toEqual({ inventarioDescontado: false });
     expect(valores).toEqual([
-      expect.objectContaining({ tipo: 'devolucion', cantidad: '2.000' }),
+      expect.objectContaining({
+        tipo: 'devolucion',
+        cantidad: '2.000',
+        usuarioId: 9,
+      }),
     ]);
 
     const sinDescontar = bd([[{ hecho: false }]]);
