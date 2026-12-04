@@ -55,6 +55,19 @@ export const MOTIVOS_MERMA = [
   'otro',
 ] as const;
 
+/** Cómo se lee cada motivo en el historial de movimientos. */
+export const NOMBRES_MOTIVO_MERMA: Record<
+  (typeof MOTIVOS_MERMA)[number],
+  string
+> = {
+  caducado: 'Caducado',
+  danado: 'Dañado',
+  derrame: 'Derrame',
+  preparacion: 'Error de preparación',
+  devolucion: 'Devolución',
+  otro: 'Otro',
+};
+
 /** Body de `POST /inventario/mermas`. */
 export class CreateWasteDto {
   /** Producto del inventario; si se manda, se descuenta del stock. */
