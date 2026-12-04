@@ -9,6 +9,7 @@ import {
   IsString,
   Matches,
   MaxLength,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -247,6 +248,14 @@ export class SitioDto {
     message: 'Escribe un WhatsApp válido (10 dígitos o con lada).',
   })
   readonly whatsapp?: string | null;
+
+  /** Dirección del restaurante en una línea, como se muestra en la web; ausente = se conserva. */
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MinLength(10, { message: 'Escribe la dirección completa.' })
+  @MaxLength(200, { message: 'La dirección admite hasta 200 caracteres.' })
+  readonly direccion?: string;
 
   @IsOptional()
   @ValidateNested()

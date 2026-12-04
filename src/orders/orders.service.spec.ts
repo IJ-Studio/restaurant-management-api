@@ -30,11 +30,12 @@ function setup(whereResults: unknown[][]) {
   const set = jest.fn().mockReturnValue({ where: updateWhere });
   const deleteWhere = jest.fn().mockResolvedValue(undefined);
   const del = jest.fn().mockReturnValue({ where: deleteWhere });
-  const db = {
+  const db: Record<string, unknown> = {
     select: () => ({ from: () => chain }),
     update: () => ({ set }),
     delete: del,
   };
+  db.transaction = (fn: (tx: unknown) => unknown) => fn(db);
 
   return {
     service: new OrdersService(db as never, reglasAbiertas as never),
@@ -226,6 +227,7 @@ describe('OrdersService: pedido de mesa desde la app del mesero', () => {
   it('guarda comensales, notas, el mesero que atendió y separa líneas con notas distintas', async () => {
     const { service, writes } = setupCreate([
       [platillo], // platillos
+      [], // ninguno ligado al inventario
       [{ id: 'cli-3' }], // cliente del usuario
       [{ id: 5, numero: '5', activa: true }], // mesa
       [], // sin carrito previo
@@ -263,6 +265,7 @@ describe('OrdersService: pedido de mesa desde la app del mesero', () => {
   it('un cliente no queda como mesero y los valores fuera de rango se ignoran', async () => {
     const { service, writes } = setupCreate([
       [platillo],
+      [], // ninguno ligado al inventario
       [{ id: 'cli-7' }],
       [{ id: 5, numero: '5', activa: true }],
       [],
@@ -290,6 +293,7 @@ describe('OrdersService: pedido de mesa desde la app del mesero', () => {
   it('en un carrito existente actualiza comensales y mesero', async () => {
     const { service, writes } = setupCreate([
       [platillo],
+      [], // ninguno ligado al inventario
       [{ id: 'cli-3' }],
       [{ id: 5, numero: '5', activa: true }],
       [{ id: 'orden-9' }], // carrito previo

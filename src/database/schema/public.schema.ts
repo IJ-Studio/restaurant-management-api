@@ -622,6 +622,11 @@ export const platillos = pgTable(
     disponible: boolean().default(true),
     disponibleTakeout: boolean('disponible_takeout').default(true),
     orden: smallint().default(0),
+    // Producto de inventario que se descuenta con cada venta (cajitas); sin él, no se controla.
+    inventarioProductoId: integer('inventario_producto_id').references(
+      (): AnyPgColumn => inventarioProductos.id,
+      { onDelete: 'set null' },
+    ),
     notasCocina: text('notas_cocina'),
     fechaAlta: date('fecha_alta').default(sql`CURRENT_DATE`),
     creadoEn: timestamp('creado_en', {
@@ -1285,6 +1290,24 @@ export const ordenes = pgTable(
       withTimezone: true,
       mode: 'string',
     }),
+    // Pedido de mesa (2026-12-04-confirmaciones-y-existencias.sql): el mesero lo confirma en la
+    // mesa antes de que pase a cocina y después el cliente confirma que se lo confirmaron.
+    confirmadoMeseroEn: timestamp('confirmado_mesero_en', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+    confirmadoMeseroPor: integer('confirmado_mesero_por').references(
+      (): AnyPgColumn => users.id,
+      { onDelete: 'set null' },
+    ),
+    confirmadoClienteEn: timestamp('confirmado_cliente_en', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+    // Ya se restaron del inventario los platillos ligados (cajitas); al cancelar se devuelven.
+    inventarioDescontado: boolean('inventario_descontado')
+      .default(false)
+      .notNull(),
   },
   (table) => [
     index('idx_ordenes_cancelado_por').using(
