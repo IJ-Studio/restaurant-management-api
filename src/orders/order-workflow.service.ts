@@ -188,6 +188,7 @@ export class OrderWorkflowService {
         id: pagos.id,
         monto: pagos.monto,
         propina: pagos.propina,
+        cambio: pagos.cambio,
         referencia: pagos.referencia,
         creadoEn: pagos.creadoEn,
         metodo: metodosPago.nombre,
@@ -227,6 +228,13 @@ export class OrderWorkflowService {
         metodo: pago.metodo,
         monto: pago.monto,
         propina: pago.propina,
+        // Lo que dio el cliente: el consumo, la propina y el cambio que se le regresó.
+        recibido: pesos(
+          centavos(Number(pago.monto ?? 0)) +
+            centavos(Number(pago.propina ?? 0)) +
+            centavos(Number(pago.cambio ?? 0)),
+        ),
+        cambio: pago.cambio,
         referencia: pago.referencia,
         cajero:
           [pago.cajeroNombre, pago.cajeroApellido].filter(Boolean).join(' ') ||

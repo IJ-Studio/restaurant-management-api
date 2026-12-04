@@ -67,6 +67,12 @@ export class OperationsController {
   }
 
   @Roles(ROLES.ADMIN, ROLES.CAJERO)
+  @Get('caja/cobros')
+  async cobrosDeCaja(@ActiveUser() user: ActiveUserData) {
+    return await this.operations.cobrosDeCaja(Number(user.id));
+  }
+
+  @Roles(ROLES.ADMIN, ROLES.CAJERO)
   @Post('caja/abrir')
   async abrirCaja(
     @Body(createStrictValidationPipe()) dto: OpenCashDto,
