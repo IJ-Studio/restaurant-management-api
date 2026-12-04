@@ -205,6 +205,7 @@ describe('mermas', () => {
       usuario,
       [aguacate],
       [],
+      [], // movimiento del historial
       [{ id: 1, productName: 'Aguacate' }],
     ]);
 
@@ -219,7 +220,15 @@ describe('mermas', () => {
     );
 
     expect(writes.set[0]).toMatchObject({ stock: '3.500' });
+    // Queda en el historial lo que salió y lo que quedó.
     expect(writes.values[0]).toMatchObject({
+      productoId: 31,
+      tipo: 'merma',
+      cantidad: '-1.500',
+      existencias: '3.500',
+      usuarioId: 4,
+    });
+    expect(writes.values[1]).toMatchObject({
       productId: 31,
       productName: 'Aguacate',
       quantity: '1.5',

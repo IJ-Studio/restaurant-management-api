@@ -5,16 +5,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
 
 import { DRIZZLE } from '../database/drizzle/constants';
 import type { DrizzleDB } from '../database/drizzle/drizzle.provider';
 import {
   inventarioMermas,
+  inventarioMovimientos,
   inventarioOrdenes,
   inventarioProductos,
   inventarioProveedorProducto,
   inventarioProveedores,
+  users,
 } from '../database/schema/public.schema';
 import {
   archivarYBorrar,
@@ -27,6 +29,11 @@ import type {
   ProductoDto,
   ProveedorDto,
 } from './inventario.dto';
+import { registrarMovimiento } from './movimientos';
+
+/** Para reconocer por nombre los artículos de órdenes antiguas (sin `productId`). */
+const igual = (a: string, b: string) =>
+  a.trim().localeCompare(b.trim(), 'es', { sensitivity: 'base' }) === 0;
 
 /** Quita lo que no llegó; los importes y cantidades pasan a texto para las columnas numeric. */
 function definidos<T extends object>(o: T) {
@@ -71,36 +78,116 @@ export class InventarioService {
       .orderBy(asc(inventarioProductos.name));
   }
 
-  async crearProducto(dto: ProductoDto) {
+  async crearProducto(dto: ProductoDto, usuarioId?: number) {
     if (!dto.name || !dto.category)
       throw new BadRequestException('Escribe el nombre y la categoría.');
-    const [fila] = await this.db
-      .insert(inventarioProductos)
-      .values({
-        ...columnasProducto(dto),
-        name: dto.name,
-        category: dto.category,
-      })
-      .returning();
-    return fila;
+    return this.db.transaction(async (tx) => {
+      const [fila] = await tx
+        .insert(inventarioProductos)
+        .values({
+          ...columnasProducto(dto),
+          name: dto.name!,
+          category: dto.category!,
+        })
+        .returning();
+      if (Number(fila.stock) > 0)
+        await registrarMovimiento(tx, {
+          productoId: fila.id,
+          tipo: 'ajuste',
+          cantidad: Number(fila.stock),
+          existencias: fila.stock,
+          motivo: 'Existencias iniciales',
+          usuarioId,
+        });
+      return fila;
+    });
   }
 
-  async actualizarProducto(id: number, dto: ProductoDto) {
+  /** Si cambian las existencias, queda un ajuste en el historial con la diferencia. */
+  async actualizarProducto(
+    id: number,
+    dto: ProductoDto,
+    usuarioId?: number,
+    motivo?: string,
+  ) {
     const cambios = columnasProducto(dto);
     if (Object.keys(cambios).length === 0)
       throw new BadRequestException('No hay cambios que guardar.');
-    const [fila] = await this.db
-      .update(inventarioProductos)
-      .set({ ...cambios, lastUpdated: sql`now()` })
-      .where(eq(inventarioProductos.id, id))
-      .returning();
-    if (!fila) throw new NotFoundException('El producto no existe.');
-    return fila;
+    return this.db.transaction(async (tx) => {
+      const [antes] = await tx
+        .select({ stock: inventarioProductos.stock })
+        .from(inventarioProductos)
+        .where(eq(inventarioProductos.id, id))
+        .for('update');
+      if (!antes) throw new NotFoundException('El producto no existe.');
+      const [fila] = await tx
+        .update(inventarioProductos)
+        .set({ ...cambios, lastUpdated: sql`now()` })
+        .where(eq(inventarioProductos.id, id))
+        .returning();
+      const diferencia = Number(fila.stock) - Number(antes.stock);
+      if (Math.abs(diferencia) >= 0.0005)
+        await registrarMovimiento(tx, {
+          productoId: id,
+          tipo: 'ajuste',
+          cantidad: diferencia,
+          existencias: fila.stock,
+          motivo: motivo?.trim() || 'Ajuste manual',
+          usuarioId,
+        });
+      return fila;
+    });
   }
 
   /** Fija las existencias contadas (inventario físico). */
-  async ajustarExistencias(id: number, stock: number) {
-    return this.actualizarProducto(id, { stock });
+  async ajustarExistencias(
+    id: number,
+    stock: number,
+    usuarioId?: number,
+    motivo?: string,
+  ) {
+    return this.actualizarProducto(
+      id,
+      { stock },
+      usuarioId,
+      motivo?.trim() || 'Conteo físico',
+    );
+  }
+
+  /** Historial de existencias, lo más reciente primero (de un producto o de todos). */
+  movimientos(productoId?: number) {
+    return this.db
+      .select({
+        id: inventarioMovimientos.id,
+        productoId: inventarioMovimientos.productoId,
+        producto: inventarioProductos.name,
+        unidad: inventarioProductos.unit,
+        tipo: inventarioMovimientos.tipo,
+        cantidad: inventarioMovimientos.cantidad,
+        existencias: inventarioMovimientos.existencias,
+        referencia: inventarioMovimientos.referencia,
+        motivo: inventarioMovimientos.motivo,
+        usuario: sql<
+          string | null
+        >`nullif(trim(concat_ws(' ', ${users.name}, ${users.lastname})), '')`,
+        creadoEn: inventarioMovimientos.creadoEn,
+      })
+      .from(inventarioMovimientos)
+      .innerJoin(
+        inventarioProductos,
+        eq(inventarioProductos.id, inventarioMovimientos.productoId),
+      )
+      .leftJoin(users, eq(users.id, inventarioMovimientos.usuarioId))
+      .where(
+        productoId
+          ? eq(inventarioMovimientos.productoId, productoId)
+          : undefined,
+      )
+      .orderBy(
+        desc(inventarioMovimientos.creadoEn),
+        desc(inventarioMovimientos.id),
+      )
+      .limit(300);
   }
 
   // ── Proveedores ─────────────────────────────────────────────────────────────
@@ -156,7 +243,64 @@ export class InventarioService {
     return p.name;
   }
 
-  async crearOrden(dto: OrdenCompraDto) {
+  /**
+   * Recibir la orden: cada artículo suma lo comprado a su producto y deja su costo como el costo por
+   * unidad vigente; cada entrada queda en el historial con el folio. Va en la transacción que marca
+   * la orden como recibida, así se aplica una sola vez. Un artículo que no está en el inventario o
+   * con otra unidad detiene todo (nada a medias).
+   */
+  private async recibir(
+    tx: Pick<DrizzleDB, 'select' | 'update' | 'insert'>,
+    orden: { folio: string; items: unknown },
+    usuarioId?: number,
+  ) {
+    const items = (orden.items ?? []) as ArticuloOrdenDto[];
+    const productos = await tx
+      .select({
+        id: inventarioProductos.id,
+        name: inventarioProductos.name,
+        unit: inventarioProductos.unit,
+      })
+      .from(inventarioProductos);
+    const lineas = items
+      .filter((i) => Number(i.quantity) > 0)
+      .map((i) => {
+        const p = i.productId
+          ? productos.find((x) => x.id === i.productId)
+          : productos.find((x) => igual(x.name, i.productName));
+        if (!p)
+          throw new BadRequestException(
+            `«${i.productName}» no está en el inventario: elígelo de la lista antes de recibir la orden.`,
+          );
+        if (!igual(p.unit, i.unit))
+          throw new BadRequestException(
+            `«${p.name}» se lleva en ${p.unit} en el inventario; la orden dice ${i.unit}. Corrige la unidad antes de recibirla.`,
+          );
+        return { p, i };
+      });
+    for (const { p, i } of lineas) {
+      const [fila] = await tx
+        .update(inventarioProductos)
+        .set({
+          stock: sql`${inventarioProductos.stock} + ${String(i.quantity)}`,
+          ...(i.unitCost > 0 ? { costPerUnit: String(i.unitCost) } : {}),
+          lastUpdated: sql`now()`,
+        })
+        .where(eq(inventarioProductos.id, p.id))
+        .returning({ stock: inventarioProductos.stock });
+      await registrarMovimiento(tx, {
+        productoId: p.id,
+        tipo: 'entrada',
+        cantidad: Number(i.quantity),
+        existencias: fila.stock,
+        referencia: orden.folio,
+        motivo: 'Orden de compra recibida',
+        usuarioId,
+      });
+    }
+  }
+
+  async crearOrden(dto: OrdenCompraDto, usuarioId?: number) {
     const items = dto.items ?? [];
     // Mismas reglas y mensajes que el formulario (esquemaOrdenCompra); la edición sigue siendo parcial.
     if (!dto.supplierId) throw new BadRequestException('Elige un proveedor.');
@@ -173,6 +317,8 @@ export class InventarioService {
           supplierName,
           status: dto.status ?? 'borrador',
           items,
+          receivedAt:
+            dto.status === 'recibida' ? new Date().toISOString() : null,
           total: totalDe(items),
           expectedAt: dto.expectedAt ?? null,
           notes: dto.notes ?? null,
@@ -185,11 +331,12 @@ export class InventarioService {
         })
         .where(eq(inventarioOrdenes.id, nueva.id))
         .returning();
+      if (fila.status === 'recibida') await this.recibir(tx, fila, usuarioId);
       return fila;
     });
   }
 
-  async actualizarOrden(id: number, dto: OrdenCompraDto) {
+  async actualizarOrden(id: number, dto: OrdenCompraDto, usuarioId?: number) {
     const [actual] = await this.db
       .select()
       .from(inventarioOrdenes)
@@ -216,12 +363,25 @@ export class InventarioService {
       cambios.receivedAt = new Date().toISOString();
     if (Object.keys(cambios).length === 0)
       throw new BadRequestException('No hay cambios que guardar.');
-    const [fila] = await this.db
-      .update(inventarioOrdenes)
-      .set(cambios)
-      .where(eq(inventarioOrdenes.id, id))
-      .returning();
-    return fila;
+    return this.db.transaction(async (tx) => {
+      // Solo si sigue sin recibir: dos «recibir» a la vez no suman dos veces.
+      const [fila] = await tx
+        .update(inventarioOrdenes)
+        .set(cambios)
+        .where(
+          and(
+            eq(inventarioOrdenes.id, id),
+            ne(inventarioOrdenes.status, 'recibida'),
+          ),
+        )
+        .returning();
+      if (!fila)
+        throw new ConflictException(
+          'La orden ya se recibió: no se puede cambiar.',
+        );
+      if (fila.status === 'recibida') await this.recibir(tx, fila, usuarioId);
+      return fila;
+    });
   }
 
   // ── Mermas (historial completo para el admin) ───────────────────────────────

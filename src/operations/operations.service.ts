@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { registrarMovimiento } from '../inventario/movimientos';
 import { and, asc, desc, eq, gte, lt, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
@@ -221,6 +222,15 @@ export class OperationsService {
           .update(inventarioProductos)
           .set({ stock: stockRestante, lastUpdated: new Date().toISOString() })
           .where(eq(inventarioProductos.id, producto.id));
+        await registrarMovimiento(tx, {
+          productoId: producto.id,
+          tipo: 'merma',
+          // Lo que de verdad salió (las existencias no bajan de 0).
+          cantidad: nuevo - Number(producto.stock),
+          existencias: stockRestante,
+          motivo: `${dto.reason}: ${dto.justification.trim()}`,
+          usuarioId: userId,
+        });
       }
 
       const [merma] = await tx

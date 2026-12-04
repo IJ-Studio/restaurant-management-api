@@ -91,6 +91,13 @@ export class AjusteExistenciasDto {
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
   readonly stock!: number;
+
+  /** Por qué cambia (queda en el historial de movimientos). */
+  @Texto()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  readonly motivo?: string;
 }
 
 /** Proveedor (mismas claves que usa la web). */
@@ -171,6 +178,13 @@ export class ProveedorDto {
 }
 
 export class ArticuloOrdenDto {
+  /** Producto del inventario al que entra al recibir la orden (las antiguas solo traen el nombre). */
+  @IsOptional()
+  @ValidateIf(noNulo)
+  @IsInt()
+  @Min(1)
+  readonly productId?: number | null;
+
   @TextoNegocio({ obligatorio: true })
   @IsString()
   @IsNotEmpty()

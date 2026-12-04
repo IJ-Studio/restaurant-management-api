@@ -172,6 +172,40 @@ export const inventarioMermas = pgTable(
   ],
 );
 
+/**
+ * Historial de existencias (2026-12-04-movimientos-inventario.sql): cada entrada por compra, merma,
+ * ajuste, venta (cajitas) y devolución, con el cambio (con signo) y las existencias que quedaron.
+ */
+export const inventarioMovimientos = pgTable(
+  'inventario_movimientos',
+  {
+    id: serial().primaryKey().notNull(),
+    productoId: integer('producto_id')
+      .notNull()
+      .references(() => inventarioProductos.id, { onDelete: 'cascade' }),
+    tipo: varchar({ length: 20 }).notNull(),
+    cantidad: numeric({ precision: 10, scale: 3 }).notNull(),
+    existencias: numeric({ precision: 10, scale: 3 }).notNull(),
+    referencia: varchar({ length: 60 }),
+    motivo: text(),
+    usuarioId: integer('usuario_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    creadoEn: timestamp('creado_en', { mode: 'string' }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_inventario_movimientos_producto').using(
+      'btree',
+      table.productoId.asc().nullsLast(),
+      table.creadoEn.desc().nullsFirst(),
+    ),
+    index('idx_inventario_movimientos_usuario_id').using(
+      'btree',
+      table.usuarioId.asc().nullsLast(),
+    ),
+  ],
+);
+
 export const inventarioOrdenes = pgTable(
   'inventario_ordenes',
   {
@@ -294,51 +328,6 @@ export const menusDelDiaItems = pgTable(
   ],
 );
 
-export const recetas = pgTable(
-  'recetas',
-  {
-    id: serial().primaryKey().notNull(),
-    platilloId: integer('platillo_id').notNull(),
-    varianteId: integer('variante_id'),
-    version: smallint().default(1),
-    activa: boolean().default(true),
-    costoCalculado: numeric('costo_calculado', { precision: 10, scale: 4 }),
-    margenPct: numeric('margen_pct', { precision: 5, scale: 2 }),
-    procedimiento: text(),
-    fotoEmplatado: text('foto_emplatado'),
-    tiempoPrepMin: integer('tiempo_prep_min'),
-    porcionGramos: numeric('porcion_gramos', { precision: 7, scale: 2 }),
-    creadoEn: timestamp('creado_en', {
-      withTimezone: true,
-      mode: 'string',
-    }).defaultNow(),
-    actualizadoEn: timestamp('actualizado_en', {
-      withTimezone: true,
-      mode: 'string',
-    }).defaultNow(),
-  },
-  (table) => [
-    index('idx_recetas_platillo_id').using(
-      'btree',
-      table.platilloId.asc().nullsLast(),
-    ),
-    index('idx_recetas_variante_id').using(
-      'btree',
-      table.varianteId.asc().nullsLast(),
-    ),
-    foreignKey({
-      columns: [table.platilloId],
-      foreignColumns: [platillos.id],
-      name: 'recetas_platillo_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.varianteId],
-      foreignColumns: [variantesPlatillo.id],
-      name: 'recetas_variante_id_fkey',
-    }),
-  ],
-);
-
 export const ordenItems = pgTable(
   'orden_items',
   {
@@ -421,48 +410,6 @@ export const ordenItems = pgTable(
       foreignColumns: [variantesPlatillo.id],
       name: 'orden_items_variante_id_fkey',
     }),
-  ],
-);
-
-export const recetasIngredientes = pgTable(
-  'recetas_ingredientes',
-  {
-    id: serial().primaryKey().notNull(),
-    recetaId: integer('receta_id').notNull(),
-    ingredienteId: integer('ingrediente_id').notNull(),
-    cantidad: numeric({ precision: 10, scale: 4 }).notNull(),
-    unidadId: integer('unidad_id').notNull(),
-    esOpcional: boolean('es_opcional').default(false),
-    notas: varchar({ length: 255 }),
-  },
-  (table) => [
-    index('idx_recetas_ingredientes_ingrediente_id').using(
-      'btree',
-      table.ingredienteId.asc().nullsLast(),
-    ),
-    index('idx_recetas_ingredientes_unidad_id').using(
-      'btree',
-      table.unidadId.asc().nullsLast(),
-    ),
-    foreignKey({
-      columns: [table.ingredienteId],
-      foreignColumns: [ingredientes.id],
-      name: 'recetas_ingredientes_ingrediente_id_fkey',
-    }),
-    foreignKey({
-      columns: [table.recetaId],
-      foreignColumns: [recetas.id],
-      name: 'recetas_ingredientes_receta_id_fkey',
-    }).onDelete('cascade'),
-    foreignKey({
-      columns: [table.unidadId],
-      foreignColumns: [unidadesMedida.id],
-      name: 'recetas_ingredientes_unidad_id_fkey',
-    }),
-    unique('recetas_ingredientes_receta_id_ingrediente_id_key').on(
-      table.recetaId,
-      table.ingredienteId,
-    ),
   ],
 );
 
@@ -911,83 +858,6 @@ export const gruposModificadores = pgTable('grupos_modificadores', {
   activo: boolean().default(true),
 });
 
-export const ingredientes = pgTable(
-  'ingredientes',
-  {
-    id: serial().primaryKey().notNull(),
-    categoriaId: integer('categoria_id'),
-    nombre: varchar({ length: 150 }).notNull(),
-    descripcion: text(),
-    unidadCompraId: integer('unidad_compra_id').notNull(),
-    unidadUsoId: integer('unidad_uso_id').notNull(),
-    factorConversion: numeric('factor_conversion', {
-      precision: 10,
-      scale: 4,
-    }).default('1'),
-    precioUnitario: numeric('precio_unitario', { precision: 10, scale: 4 }),
-    stockMinimo: numeric('stock_minimo', { precision: 10, scale: 3 }).default(
-      '0',
-    ),
-    stockMaximo: numeric('stock_maximo', { precision: 10, scale: 3 }),
-    stockActual: numeric('stock_actual', { precision: 10, scale: 3 }).default(
-      '0',
-    ),
-    puntoReorden: numeric('punto_reorden', { precision: 10, scale: 3 }),
-    esAlergeno: boolean('es_alergeno').default(false),
-    alergenoId: integer('alergeno_id'),
-    perecedero: boolean().default(false),
-    diasCaducidad: integer('dias_caducidad'),
-    codigoBarras: varchar('codigo_barras', { length: 50 }),
-    activo: boolean().default(true),
-    creadoEn: timestamp('creado_en', {
-      withTimezone: true,
-      mode: 'string',
-    }).defaultNow(),
-    actualizadoEn: timestamp('actualizado_en', {
-      withTimezone: true,
-      mode: 'string',
-    }).defaultNow(),
-  },
-  (table) => [
-    index('idx_ingredientes_alergeno_id').using(
-      'btree',
-      table.alergenoId.asc().nullsLast(),
-    ),
-    index('idx_ingredientes_categoria_id').using(
-      'btree',
-      table.categoriaId.asc().nullsLast(),
-    ),
-    index('idx_ingredientes_unidad_compra_id').using(
-      'btree',
-      table.unidadCompraId.asc().nullsLast(),
-    ),
-    index('idx_ingredientes_unidad_uso_id').using(
-      'btree',
-      table.unidadUsoId.asc().nullsLast(),
-    ),
-    foreignKey({
-      columns: [table.alergenoId],
-      foreignColumns: [alergenos.id],
-      name: 'ingredientes_alergeno_id_fkey',
-    }),
-    foreignKey({
-      columns: [table.categoriaId],
-      foreignColumns: [categoriasIngrediente.id],
-      name: 'ingredientes_categoria_id_fkey',
-    }),
-    foreignKey({
-      columns: [table.unidadCompraId],
-      foreignColumns: [unidadesMedida.id],
-      name: 'ingredientes_unidad_compra_id_fkey',
-    }),
-    foreignKey({
-      columns: [table.unidadUsoId],
-      foreignColumns: [unidadesMedida.id],
-      name: 'ingredientes_unidad_uso_id_fkey',
-    }),
-  ],
-);
-
 export const proveedores = pgTable(
   'proveedores',
   {
@@ -1020,30 +890,6 @@ export const proveedores = pgTable(
       sql`(calificacion >= (0)::numeric) AND (calificacion <= (5)::numeric)`,
     ),
   ],
-);
-
-export const unidadesMedida = pgTable(
-  'unidades_medida',
-  {
-    id: serial().primaryKey().notNull(),
-    nombre: varchar({ length: 50 }).notNull(),
-    abreviatura: varchar({ length: 10 }).notNull(),
-    tipo: varchar({ length: 20 }),
-  },
-  (table) => [
-    unique('unidades_medida_nombre_key').on(table.nombre),
-    unique('unidades_medida_abreviatura_key').on(table.abreviatura),
-  ],
-);
-
-export const categoriasIngrediente = pgTable(
-  'categorias_ingrediente',
-  {
-    id: serial().primaryKey().notNull(),
-    nombre: varchar({ length: 100 }).notNull(),
-    icono: varchar({ length: 50 }),
-  },
-  (table) => [unique('categorias_ingrediente_nombre_key').on(table.nombre)],
 );
 
 export const areasSalon = pgTable(
@@ -1873,47 +1719,6 @@ export const platillosAlergenos = pgTable(
   ],
 );
 
-export const proveedoresIngredientes = pgTable(
-  'proveedores_ingredientes',
-  {
-    proveedorId: integer('proveedor_id').notNull(),
-    ingredienteId: integer('ingrediente_id').notNull(),
-    precio: numeric({ precision: 10, scale: 4 }).notNull(),
-    unidadId: integer('unidad_id').notNull(),
-    tiempoEntrega: integer('tiempo_entrega'),
-    esPrincipal: boolean('es_principal').default(false),
-    codigoProveedor: varchar('codigo_proveedor', { length: 50 }),
-  },
-  (table) => [
-    index('idx_proveedores_ingredientes_ingrediente_id').using(
-      'btree',
-      table.ingredienteId.asc().nullsLast(),
-    ),
-    index('idx_proveedores_ingredientes_unidad_id').using(
-      'btree',
-      table.unidadId.asc().nullsLast(),
-    ),
-    foreignKey({
-      columns: [table.ingredienteId],
-      foreignColumns: [ingredientes.id],
-      name: 'proveedores_ingredientes_ingrediente_id_fkey',
-    }),
-    foreignKey({
-      columns: [table.proveedorId],
-      foreignColumns: [proveedores.id],
-      name: 'proveedores_ingredientes_proveedor_id_fkey',
-    }),
-    foreignKey({
-      columns: [table.unidadId],
-      foreignColumns: [unidadesMedida.id],
-      name: 'proveedores_ingredientes_unidad_id_fkey',
-    }),
-    primaryKey({
-      columns: [table.proveedorId, table.ingredienteId],
-      name: 'proveedores_ingredientes_pkey',
-    }),
-  ],
-);
 export const vOrdenesDetalle = pgView('v_ordenes_detalle', {
   id: uuid(),
   folio: varchar({ length: 30 }),
@@ -1931,17 +1736,6 @@ export const vOrdenesDetalle = pgView('v_ordenes_detalle', {
   total: numeric({ precision: 12, scale: 2 }),
 }).as(
   sql`SELECT o.id, o.folio, o.tipo, o.estatus, o.creado_en, m.numero AS mesa, a.nombre AS area, (u.name::text || ' '::text) || u.lastname::text AS atendido_por, o.num_comensales, o.subtotal, o.descuentos, o.impuestos, o.propina, o.total FROM ordenes o LEFT JOIN mesas m ON m.id = o.mesa_id LEFT JOIN areas_salon a ON a.id = m.area_id LEFT JOIN users u ON u.id = o.atendido_por`,
-);
-
-export const vStockIngredientes = pgView('v_stock_ingredientes', {
-  id: integer(),
-  nombre: varchar({ length: 150 }),
-  stockActual: numeric('stock_actual', { precision: 10, scale: 3 }),
-  stockMinimo: numeric('stock_minimo', { precision: 10, scale: 3 }),
-  unidad: varchar({ length: 10 }),
-  alerta: text(),
-}).as(
-  sql`SELECT i.id, i.nombre, i.stock_actual, i.stock_minimo, um.abreviatura AS unidad, CASE WHEN i.stock_actual <= 0::numeric THEN 'agotado'::text WHEN i.stock_actual <= i.stock_minimo THEN 'bajo'::text ELSE 'ok'::text END AS alerta FROM ingredientes i JOIN unidades_medida um ON um.id = i.unidad_uso_id WHERE i.activo = true`,
 );
 
 export const vVentasPlatillo = pgView('v_ventas_platillo', {
