@@ -32,6 +32,7 @@ import type {
   CreateWasteDto,
   OpenCashDto,
 } from './dto/operations.dto';
+import { NOMBRES_MOTIVO_MERMA } from './dto/operations.dto';
 
 /** Las incidencias se guardan en la bitácora con esta "tabla", sin crear tablas nuevas. */
 export const TABLA_INCIDENCIAS = 'incidencias_cocina';
@@ -228,7 +229,7 @@ export class OperationsService {
           // Lo que de verdad salió (las existencias no bajan de 0).
           cantidad: nuevo - Number(producto.stock),
           existencias: stockRestante,
-          motivo: `${dto.reason}: ${dto.justification.trim()}`,
+          motivo: `${NOMBRES_MOTIVO_MERMA[dto.reason]}: ${dto.justification.trim()}`,
           usuarioId: userId,
         });
       }
