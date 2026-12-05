@@ -136,6 +136,13 @@ describe('UsersService.getAllUsers', () => {
     const todos = setup([[admin]], { listRows: listed });
     await todos.service.getAllUsers(1, { incluirInactivos: true });
     expect(todos.selectWhere.mock.calls[1]).toEqual([undefined]);
+
+    const personal = setup([[admin]], { listRows: listed });
+    await personal.service.getAllUsers(1, {
+      incluirInactivos: true,
+      soloPersonal: true,
+    });
+    expect(personal.selectWhere.mock.calls[1]).toEqual([expect.anything()]);
   });
 
   it('un usuario que no es admin no puede listar → 403', async () => {
