@@ -15,6 +15,10 @@ import {
 import { ReservationsService } from './reservations.service';
 import { CreateReservationDto } from './dto/create-reservation.dto';
 import { UpdateReservationDto } from './dto/update-reservation.dto';
+import {
+  CancelMyReservationDto,
+  UpdateMyReservationDto,
+} from './dto/my-reservation.dto';
 import { ListReservationsQueryDto } from './dto/list-reservations-query.dto';
 import {
   AvailabilityQueryDto,
@@ -95,6 +99,65 @@ export class ReservationsController {
     return await this.reservationsService.createReservation(
       createReservationDto,
     );
+  }
+
+  // Reservas propias del cliente. El dueño sale siempre del token y estas rutas van antes de `:id`.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(ROLES.CLIENTE)
+  @Post('mias')
+  async createMine(
+    @Body() createReservationDto: CreateReservationDto,
+    @ActiveUser() user: ActiveUserData,
+  ) {
+    return await this.reservationsService.createReservation(
+      createReservationDto,
+      Number(user.id),
+    );
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(ROLES.CLIENTE)
+  @Get('mias')
+  async findMine(@ActiveUser() user: ActiveUserData) {
+    return await this.reservationsService.findMine(Number(user.id));
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(ROLES.CLIENTE)
+  @Get('mias/:id/horas')
+  async getMineHoras(
+    @Param('id', ID_RESERVA) id: string,
+    @Query() query: HorasQueryDto,
+    @ActiveUser() user: ActiveUserData,
+  ) {
+    return await this.reservationsService.horasParaMiReserva(
+      id,
+      Number(user.id),
+      query.fecha,
+      query.numComensales,
+    );
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(ROLES.CLIENTE)
+  @Patch('mias/:id')
+  async updateMine(
+    @Param('id', ID_RESERVA) id: string,
+    @Body(createWhitelistPipe()) dto: UpdateMyReservationDto,
+    @ActiveUser() user: ActiveUserData,
+  ) {
+    return await this.reservationsService.updateMine(id, Number(user.id), dto);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(ROLES.CLIENTE)
+  @Post('mias/:id/cancelar')
+  async cancelMine(
+    @Param('id', ID_RESERVA) id: string,
+    @Body(createWhitelistPipe()) dto: CancelMyReservationDto,
+    @ActiveUser() user: ActiveUserData,
+  ) {
+    return await this.reservationsService.cancelMine(id, Number(user.id), dto);
   }
 
   // El personal de piso necesita ver las reservaciones del día (app móvil, HU-04);

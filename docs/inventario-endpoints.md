@@ -76,6 +76,10 @@ lo convierte a número.
 | POST | `/reservations` | Público | `{ clienteNombre, clienteTelefono, clienteEmail, fechaHora (ISO), numComensales 1–50, mesaId?, peticionesEspeciales?, ocasion?, canal? }` |
 | GET | `/reservations` | Admin, Cajero, Mesero | `?fechaDesde&fechaHasta&estatus&clienteNombre` (los filtros se combinan) |
 | GET / PATCH | `/reservations/:id` | Admin | Detalle / actualizar |
+| POST / GET | `/reservations/mias` | Cliente | Reservar ligando la reserva a la cuenta (mismo body que `POST /reservations`) / listar las propias, con `modificable` y `limiteCambios` |
+| PATCH | `/reservations/mias/:id` | Cliente (dueño) | `{ fechaHora?, numComensales?, peticionesEspeciales?, ocasion? }`; hasta 2 horas antes (`409` después) |
+| GET | `/reservations/mias/:id/horas` | Cliente (dueño) | `?fecha&numComensales`: horas para moverla |
+| POST | `/reservations/mias/:id/cancelar` | Cliente (dueño) | `{ motivo? }`; hasta 2 horas antes |
 | GET | `/mesas` | Público | Mesas |
 
 ## Pedidos — HU-05 / HU-06
