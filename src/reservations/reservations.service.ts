@@ -38,6 +38,10 @@ import {
 } from '../reglas/horario';
 import { CreateReservationDto } from './dto/create-reservation.dto';
 import { UpdateReservationDto } from './dto/update-reservation.dto';
+import {
+  CancelMyReservationDto,
+  UpdateMyReservationDto,
+} from './dto/my-reservation.dto';
 
 /** Una reserva en estos estados ya no ocupa la mesa y ya no se puede modificar (G-02). */
 const ESTATUS_QUE_LIBERAN = ['cancelada', 'completada', 'no_show'];
@@ -56,6 +60,38 @@ const ETIQUETA_ESTATUS: Record<string, string> = {
   completada: 'completada',
   no_show: 'no llegó',
 };
+
+/** El cliente edita o cancela su reserva hasta 2 horas antes. */
+export const ANTICIPACION_CAMBIOS_CLIENTE_MIN = 120;
+export const MENSAJE_FUERA_DE_PLAZO =
+  'Las reservaciones se cambian o cancelan con al menos 2 horas de anticipación. Llama al restaurante.';
+
+const limiteDeCambios = (fechaHora: string | Date) =>
+  new Date(
+    new Date(fechaHora).getTime() - ANTICIPACION_CAMBIOS_CLIENTE_MIN * 60_000,
+  );
+
+/** Lo que el cliente ve de su reserva: sin notas internas ni datos del modelo de ausencias. */
+function vistaCliente(
+  r: typeof reservaciones.$inferSelect,
+  mesaNumero: string | null,
+  ahora = new Date(),
+) {
+  const limite = limiteDeCambios(r.fechaHora);
+  return {
+    id: r.id,
+    fechaHora: r.fechaHora,
+    numComensales: r.numComensales,
+    estatus: r.estatus,
+    ocasion: r.ocasion,
+    peticionesEspeciales: r.peticionesEspeciales,
+    motivoCancelacion: r.motivoCancelacion,
+    mesaNumero,
+    limiteCambios: limite.toISOString(),
+    modificable:
+      !ESTATUS_QUE_LIBERAN.includes(r.estatus ?? '') && ahora <= limite,
+  };
+}
 
 /** Ventana del doble envío (G-09): el mismo teléfono a la misma hora dentro de este plazo es repetido. */
 const DOBLE_ENVIO_SEG = 10;
@@ -190,6 +226,8 @@ export class ReservationsService {
     fecha: string,
     numComensales: number,
     ahora = new Date(),
+    /** La reserva que se está editando no se cruza consigo misma. */
+    excluirId?: string,
   ): Promise<HorasDelDia> {
     const reglas = await this.reglas.obtener(ahora);
     const zona = reglas.zonaHoraria;
@@ -252,6 +290,7 @@ export class ReservationsService {
               new Date(desde.getTime() - 240 * 60_000).toISOString(),
             ),
             notInArray(reservaciones.estatus, ESTATUS_QUE_LIBERAN),
+            excluirId ? ne(reservaciones.id, excluirId) : undefined,
           ),
         )
     ).map((r) => {
@@ -317,7 +356,7 @@ export class ReservationsService {
     );
   }
 
-  async createReservation(dto: CreateReservationDto) {
+  async createReservation(dto: CreateReservationDto, userId?: number) {
     const fecha = await this.instante(dto.fechaHora);
 
     // Horario, antelación, comensales y días especiales, en la hora local del restaurante (Fase 3).
@@ -365,6 +404,7 @@ export class ReservationsService {
       const [creada] = await tx
         .insert(reservaciones)
         .values({
+          userId,
           clienteNombre: dto.clienteNombre,
           clienteTelefono: dto.clienteTelefono,
           clienteEmail: dto.clienteEmail,
@@ -562,6 +602,138 @@ export class ReservationsService {
         throw new ConflictException('Esa reserva ya no se puede modificar.');
       return updated;
     });
+  }
+
+  /** Las reservas ligadas a la cuenta (las hechas con la sesión iniciada). */
+  async findMine(userId: number) {
+    const filas = await this.db
+      .select({
+        ...getTableColumns(reservaciones),
+        mesaNumero: mesas.numero,
+      })
+      .from(reservaciones)
+      .leftJoin(mesas, eq(reservaciones.mesaId, mesas.id))
+      .where(eq(reservaciones.userId, userId))
+      .orderBy(desc(reservaciones.fechaHora))
+      .limit(50);
+    return filas.map((f) => vistaCliente(f, f.mesaNumero));
+  }
+
+  /** La reserva propia que aún admite cambios. Una ajena responde igual que una inexistente. */
+  private async propiaModificable(id: string, userId: number) {
+    const [actual] = await this.db
+      .select()
+      .from(reservaciones)
+      .where(and(eq(reservaciones.id, id), eq(reservaciones.userId, userId)))
+      .limit(1);
+    if (!actual) throw new NotFoundException('Reserva no encontrada');
+    if (ESTATUS_QUE_LIBERAN.includes(actual.estatus ?? '')) {
+      throw new ConflictException('Esa reserva ya no se puede modificar.');
+    }
+    if (new Date() > limiteDeCambios(actual.fechaHora)) {
+      throw new ConflictException(MENSAJE_FUERA_DE_PLAZO);
+    }
+    return actual;
+  }
+
+  /** Horas para mover una reserva propia: sin contarse a sí misma y con las 2 h de anticipación. */
+  async horasParaMiReserva(
+    id: string,
+    userId: number,
+    fecha: string,
+    numComensales: number,
+  ): Promise<HorasDelDia> {
+    await this.propiaModificable(id, userId);
+    const ahora = new Date();
+    const dia = await this.horasDelDia(fecha, numComensales, ahora, id);
+    const { zonaHoraria } = await this.reglas.obtener(ahora);
+    return {
+      ...dia,
+      horas: dia.horas.map((h) =>
+        h.disponible &&
+        ahora > limiteDeCambios(instanteLocal(fecha, h.hora, zonaHoraria))
+          ? { ...h, disponible: false, motivo: 'Con menos de 2 h' }
+          : h,
+      ),
+    };
+  }
+
+  async updateMine(id: string, userId: number, dto: UpdateMyReservationDto) {
+    const actual = await this.propiaModificable(id, userId);
+    const anterior = new Date(actual.fechaHora);
+    const fecha = dto.fechaHora ? await this.instante(dto.fechaHora) : anterior;
+    const personas = dto.numComensales ?? actual.numComensales;
+    const cambiaFecha = fecha.getTime() !== anterior.getTime();
+    const cambiaLugar = cambiaFecha || personas !== actual.numComensales;
+    if (cambiaLugar) {
+      await this.reglas.validarReserva(fecha, personas);
+      if (new Date() > limiteDeCambios(fecha)) {
+        throw new BadRequestException(
+          'Elige una hora con al menos 2 horas de anticipación.',
+        );
+      }
+    }
+
+    return this.db.transaction(async (tx) => {
+      let mesaId = actual.mesaId;
+      if (cambiaLugar) {
+        await this.bloquear(tx);
+        const config = await this.getRestaurantConfig();
+        const todas = await this.estadoMesas(
+          fecha,
+          actual.duracionMin ?? config.duracionReservaDefault,
+          personas,
+          tx,
+          id,
+        );
+        // Conserva su mesa si sigue sirviendo; si no, se le asigna otra.
+        const sigueLibre = todas.some(
+          (m) => m.id === mesaId && m.estado === 'disponible',
+        );
+        if (!sigueLibre) mesaId = this.mesaAsignada(todas, personas);
+      }
+      return this.escribirPropia(tx, id, userId, {
+        fechaHora: cambiaFecha ? fecha.toISOString() : undefined,
+        numComensales: personas,
+        mesaId,
+        peticionesEspeciales: dto.peticionesEspeciales,
+        ocasion: dto.ocasion,
+        ...(cambiaFecha ? { recordatorioEnviado: false } : {}),
+      });
+    });
+  }
+
+  async cancelMine(id: string, userId: number, dto: CancelMyReservationDto) {
+    await this.propiaModificable(id, userId);
+    return this.escribirPropia(this.db, id, userId, {
+      estatus: 'cancelada',
+      motivoCancelacion: dto.motivo || 'Cancelada por el cliente',
+      canceladoPor: userId,
+      canceladoEn: new Date().toISOString(),
+    });
+  }
+
+  private async escribirPropia(
+    db: Pick<DrizzleDB, 'update'>,
+    id: string,
+    userId: number,
+    cambios: Partial<typeof reservaciones.$inferInsert>,
+  ) {
+    const [updated] = await db
+      .update(reservaciones)
+      .set({ ...cambios, actualizadoEn: new Date().toISOString() })
+      .where(
+        and(
+          eq(reservaciones.id, id),
+          eq(reservaciones.userId, userId),
+          // Si el personal la cerró mientras tanto, no se reabre.
+          notInArray(reservaciones.estatus, ESTATUS_QUE_LIBERAN),
+        ),
+      )
+      .returning();
+    if (!updated)
+      throw new ConflictException('Esa reserva ya no se puede modificar.');
+    return vistaCliente(updated, null);
   }
 
   /**
