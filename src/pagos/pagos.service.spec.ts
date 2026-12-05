@@ -576,6 +576,35 @@ describe('PagosService: serie, folio y descarga de la factura', () => {
     await expect(aBuffer({})).rejects.toThrow('formato desconocido');
   });
 
+  it('Facturapi manda la factura al correo; si falla, un mensaje claro', async () => {
+    const { service } = setup([
+      [{ facturapiInvoiceId: 'inv_1' }],
+      [{ facturapiInvoiceId: 'inv_1' }],
+      [],
+    ]);
+    const sendByEmail = jest
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error('email inválido'));
+    (
+      service as unknown as {
+        facturapi: { invoices: Record<string, unknown> };
+      }
+    ).facturapi.invoices.sendByEmail = sendByEmail;
+    await expect(
+      service.enviarFacturaPorCorreo('fac-1', 'ana@correo.mx'),
+    ).resolves.toEqual({ enviado: true, email: 'ana@correo.mx' });
+    expect(sendByEmail).toHaveBeenCalledWith('inv_1', {
+      email: 'ana@correo.mx',
+    });
+    await expect(
+      service.enviarFacturaPorCorreo('fac-1', 'x@y.mx'),
+    ).rejects.toThrow('Facturapi no pudo enviar el correo');
+    await expect(
+      service.enviarFacturaPorCorreo('fac-2', 'x@y.mx'),
+    ).rejects.toThrow('La factura no existe.');
+  });
+
   it('el administrador descarga cualquier factura; si no existe, 404', async () => {
     const { service } = setup([[{ facturapiInvoiceId: 'inv_1' }], []]);
     const downloadPdf = jest.fn().mockResolvedValue(new Uint8Array([37, 80]));
