@@ -45,8 +45,8 @@ export class FacturasAdminController {
     return this.pagos.cancelarFactura(id, motivo);
   }
 
-  /** `GET /facturas/:id/descargar?tipo=pdf|xml`: el archivo timbrado, directo de Facturapi. */
-  @Get(':id/descargar')
+  /** `GET /facturas/:id/archivo?tipo=pdf|xml`: el archivo timbrado, directo de Facturapi. No es `/descargar`: esa ruta es la del cliente (por orden) y se registra antes. */
+  @Get(':id/archivo')
   async descargar(
     @Param('id', ParseUUIDPipe) id: string,
     @Query('tipo') tipo: unknown,
