@@ -53,6 +53,7 @@ describe('GET /reservations por rol (HTTP)', () => {
           useValue: {
             findAll: jest.fn().mockResolvedValue([]),
             findOne: jest.fn().mockResolvedValue({}),
+            findMine: jest.fn().mockResolvedValue([]),
           },
         },
       ],
@@ -86,6 +87,18 @@ describe('GET /reservations por rol (HTTP)', () => {
       .get('/reservations')
       .set('Authorization', `Bearer ${tokens[role]}`)
       .expect(403);
+  });
+
+  it('«mias» es solo del cliente y no cae en el detalle por id', async () => {
+    await request(server).get('/reservations/mias').expect(401);
+    await request(server)
+      .get('/reservations/mias')
+      .set('Authorization', `Bearer ${tokens.admin}`)
+      .expect(403);
+    await request(server)
+      .get('/reservations/mias')
+      .set('Authorization', `Bearer ${tokens.cliente}`)
+      .expect(200);
   });
 
   it('el detalle sigue siendo solo del Admin', async () => {
