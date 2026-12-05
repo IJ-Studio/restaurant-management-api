@@ -210,15 +210,18 @@ export class SolicitudesFacturaService {
       })
       .where(eq(solicitudesFactura.id, id));
 
+    // «F-2»: la serie y el folio que asignó Facturapi, como aparecen en el CFDI.
+    const folio =
+      [factura.serie, factura.folio].filter(Boolean).join('-') || null;
     const para = solicitud.datos.email;
     const correo = para
       ? await this.correo.enviarFactura({
           para,
           nombre: solicitud.datos.razonSocial ?? 'Cliente',
-          folio: factura.folio ?? factura.id,
+          folio: folio ?? factura.id,
         })
       : { enviado: false, motivo: 'La solicitud no trae correo.' };
-    return { facturaId: factura.id, folio: factura.folio ?? null, correo };
+    return { facturaId: factura.id, folio, correo };
   }
 
   async rechazar(id: number, motivo: string, adminId: number) {
