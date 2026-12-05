@@ -43,7 +43,9 @@ function setup(respuestas: unknown[][]) {
     }),
   };
   const pagos = {
-    crearFactura: jest.fn().mockResolvedValue({ id: 'fac-1', folio: 'A-12' }),
+    crearFactura: jest
+      .fn()
+      .mockResolvedValue({ id: 'fac-1', serie: 'A', folio: '12' }),
   };
   const correo = {
     enviarFactura: jest
