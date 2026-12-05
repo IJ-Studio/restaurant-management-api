@@ -6,7 +6,8 @@ import { validate } from 'class-validator';
 
 import { ROLES } from '../common/constants/roles';
 import { CrearFacturaDto } from './dto/pagos.dto';
-import { formaDePagoSat, PagosService } from './pagos.service';
+import { Readable } from 'stream';
+import { aBuffer, formaDePagoSat, PagosService } from './pagos.service';
 
 process.env.STRIPE_SECRET_KEY = 'sk_test_falso';
 process.env.FACTURAPI_TEST_KEY = 'sk_test_falso';
@@ -563,6 +564,16 @@ describe('PagosService: serie, folio y descarga de la factura', () => {
         folioFiscal: 'UUID-1',
       }),
     );
+  });
+
+  it('convierte a bytes lo que entrega el SDK: stream de Node o Blob', async () => {
+    await expect(
+      aBuffer(Readable.from([Buffer.from('%PD'), Buffer.from('F')])),
+    ).resolves.toEqual(Buffer.from('%PDF'));
+    await expect(aBuffer(new Blob(['<cfdi/>']))).resolves.toEqual(
+      Buffer.from('<cfdi/>'),
+    );
+    await expect(aBuffer({})).rejects.toThrow('formato desconocido');
   });
 
   it('el administrador descarga cualquier factura; si no existe, 404', async () => {
