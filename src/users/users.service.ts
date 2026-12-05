@@ -8,7 +8,7 @@ import { DRIZZLE } from '../database/drizzle/constants';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '../database/schema/public.schema';
 import { users } from '../database/schema/public.schema';
-import { and, asc, count, eq, gt } from 'drizzle-orm';
+import { and, asc, count, eq, gt, ne } from 'drizzle-orm';
 import { InferSelectModel } from 'drizzle-orm';
 import { BcryptService } from '../auth/bcrypt.service';
 import { PublicUser, toPublicUser } from '../auth/auth.service';
@@ -98,11 +98,14 @@ export class UsersService {
     const activeCondition = query.incluirInactivos
       ? undefined
       : eq(users.isActive, true);
+    const personalCondition = query.soloPersonal
+      ? ne(users.roleId, ROLES.CLIENTE)
+      : undefined;
 
     const allUsers = await this.db
       .select()
       .from(users)
-      .where(and(activeCondition, cursorCondition))
+      .where(and(activeCondition, personalCondition, cursorCondition))
       .orderBy(asc(users.id))
       .limit(limit);
 
