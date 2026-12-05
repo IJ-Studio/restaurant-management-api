@@ -1132,6 +1132,13 @@ export class PagosService {
         ordenId: dto.ordenId,
         userId: usuarioId,
         folioFiscal: facturapiInvoice.uuid ?? null,
+        // Serie y folio que asignó Facturapi: con ellos se busca la factura en el listado.
+        serie: facturapiInvoice.series?.slice(0, 5) || null,
+        folio:
+          facturapiInvoice.folio_number != null
+            ? String(facturapiInvoice.folio_number)
+            : null,
+        rfcEmisor: facturapiInvoice.issuer_info?.tax_id?.slice(0, 13) ?? null,
         facturapiInvoiceId: facturapiInvoice.id,
         rfcReceptor: datosFiscales.rfc,
         razonSocial: datosFiscales.razonSocial,
@@ -1250,18 +1257,33 @@ export class PagosService {
     usuarioId: number,
   ): Promise<Buffer> {
     const factura = await this.obtenerFacturaPorOrden(ordenId, usuarioId);
+    return this.archivoDeFacturapi(factura.facturapiInvoiceId, tipo);
+  }
 
-    if (!factura.facturapiInvoiceId) {
+  /** El administrador descarga el PDF o el XML de cualquier factura, por su id. */
+  async descargarFacturaAdmin(id: string, tipo: 'pdf' | 'xml') {
+    const [factura] = await this.db
+      .select({ facturapiInvoiceId: facturas.facturapiInvoiceId })
+      .from(facturas)
+      .where(eq(facturas.id, id))
+      .limit(1);
+    if (!factura) throw new NotFoundException('La factura no existe.');
+    return this.archivoDeFacturapi(factura.facturapiInvoiceId, tipo);
+  }
+
+  private async archivoDeFacturapi(
+    facturapiInvoiceId: string | null,
+    tipo: 'pdf' | 'xml',
+  ): Promise<Buffer> {
+    if (!facturapiInvoiceId) {
       throw new BadRequestException(
         'Esta factura no tiene un ID de Facturapi asociado.',
       );
     }
-
     const archivo =
       tipo === 'pdf'
-        ? await this.facturapi.invoices.downloadPdf(factura.facturapiInvoiceId)
-        : await this.facturapi.invoices.downloadXml(factura.facturapiInvoiceId);
-
+        ? await this.facturapi.invoices.downloadPdf(facturapiInvoiceId)
+        : await this.facturapi.invoices.downloadXml(facturapiInvoiceId);
     return Buffer.from(archivo as unknown as Uint8Array);
   }
 }
