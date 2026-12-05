@@ -520,6 +520,69 @@ describe('PagosService.crearFactura: el CFDI ampara lo cobrado', () => {
   });
 });
 
+describe('PagosService: serie, folio y descarga de la factura', () => {
+  it('guarda la serie, el folio y el RFC emisor que asigna Facturapi', async () => {
+    const orden = {
+      id: 'o-1',
+      estatus: 'pagada',
+      total: '200.00',
+      clienteId: null,
+    };
+    const { service, facturar, insertValues } = setup(
+      [
+        [orden],
+        [],
+        [{ monto: '200.00', nombre: 'Efectivo', tipo: 'efectivo' }],
+      ],
+      [[{ id: 'fac-1' }]],
+    );
+    facturar.mockResolvedValueOnce({
+      id: 'inv_1',
+      uuid: 'UUID-1',
+      series: 'A',
+      folio_number: 12,
+      issuer_info: { tax_id: 'EKU9003173C9' },
+    });
+    await service.crearFactura(
+      {
+        ordenId: 'o-1',
+        rfc: 'XAXX010101000',
+        razonSocial: 'PUBLICO EN GENERAL',
+        usoCfdi: 'S01',
+        regimenFiscal: '616',
+        codigoPostalFiscal: '06000',
+      },
+      5,
+      { deCola: true },
+    );
+    expect(insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serie: 'A',
+        folio: '12',
+        rfcEmisor: 'EKU9003173C9',
+        folioFiscal: 'UUID-1',
+      }),
+    );
+  });
+
+  it('el administrador descarga cualquier factura; si no existe, 404', async () => {
+    const { service } = setup([[{ facturapiInvoiceId: 'inv_1' }], []]);
+    const downloadPdf = jest.fn().mockResolvedValue(new Uint8Array([37, 80]));
+    (
+      service as unknown as {
+        facturapi: { invoices: Record<string, unknown> };
+      }
+    ).facturapi.invoices.downloadPdf = downloadPdf;
+    await expect(
+      service.descargarFacturaAdmin('fac-1', 'pdf'),
+    ).resolves.toEqual(Buffer.from([37, 80]));
+    expect(downloadPdf).toHaveBeenCalledWith('inv_1');
+    await expect(service.descargarFacturaAdmin('fac-2', 'pdf')).rejects.toThrow(
+      'La factura no existe.',
+    );
+  });
+});
+
 describe('formaDePagoSat (CFDI)', () => {
   it.each([
     ['Efectivo', 'efectivo', '01'],
