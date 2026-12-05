@@ -1284,6 +1284,28 @@ export class PagosService {
     return this.archivoDeFacturapi(factura.facturapiInvoiceId, tipo);
   }
 
+  /** Facturapi manda la factura (PDF y XML adjuntos) al correo que se indique. */
+  async enviarFacturaPorCorreo(id: string, email: string) {
+    const [factura] = await this.db
+      .select({ facturapiInvoiceId: facturas.facturapiInvoiceId })
+      .from(facturas)
+      .where(eq(facturas.id, id))
+      .limit(1);
+    if (!factura?.facturapiInvoiceId)
+      throw new NotFoundException('La factura no existe.');
+    try {
+      await this.facturapi.invoices.sendByEmail(factura.facturapiInvoiceId, {
+        email,
+      });
+    } catch (err: unknown) {
+      this.logger.error(`Facturapi al enviar por correo: ${resumenError(err)}`);
+      throw new BadRequestException(
+        'Facturapi no pudo enviar el correo. Revisa la dirección y vuelve a intentarlo.',
+      );
+    }
+    return { enviado: true, email };
+  }
+
   /** El administrador descarga el PDF o el XML de cualquier factura, por su id. */
   async descargarFacturaAdmin(id: string, tipo: 'pdf' | 'xml') {
     const [factura] = await this.db

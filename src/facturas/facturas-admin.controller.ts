@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 
+import { isEmail } from 'class-validator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { ROLES } from '../common/constants/roles';
@@ -63,6 +64,17 @@ export class FacturasAdminController {
       `attachment; filename=factura-${id}.${formato}`,
     );
     res.send(archivo);
+  }
+
+  /** `POST /facturas/:id/enviar` con `{ email }`: Facturapi la manda con el PDF y el XML. */
+  @Post(':id/enviar')
+  enviar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('email') email: unknown,
+  ) {
+    if (typeof email !== 'string' || !isEmail(email.trim()))
+      throw new BadRequestException('Escribe un correo válido.');
+    return this.pagos.enviarFacturaPorCorreo(id, email.trim().toLowerCase());
   }
 
   @Get()

@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 
 import { DRIZZLE } from '../database/drizzle/constants';
 import type { DrizzleDB } from '../database/drizzle/drizzle.provider';
-import { facturas } from '../database/schema/public.schema';
+import { facturas, users } from '../database/schema/public.schema';
+import { solicitudesFactura } from '../database/schema/solicitudes-factura.schema';
+import { ROLES } from '../common/constants/roles';
 
 export const POR_PAGINA = 50;
 
@@ -47,6 +49,11 @@ export class FacturasAdminService {
         estatus: facturas.estatus,
         fechaEmision: facturas.fechaEmision,
         fechaCancelacion: facturas.fechaCancelacion,
+        // A dónde mandarla: el correo que dio al pedirla en caja o, si la pidió en línea, el de su cuenta.
+        correo: sql<string | null>`coalesce(
+          (select nullif(${solicitudesFactura.datos}->>'email', '') from ${solicitudesFactura} where ${solicitudesFactura.ordenId} = ${facturas.ordenId}),
+          (select ${users.email} from ${users} where ${users.id} = ${facturas.userId} and ${users.roleId} = ${ROLES.CLIENTE})
+        )`,
       })
       .from(facturas)
       .where(condiciones.length ? and(...condiciones) : undefined)
