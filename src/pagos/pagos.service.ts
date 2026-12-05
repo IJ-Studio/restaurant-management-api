@@ -76,6 +76,30 @@ export function formaDePagoSat(nombre: string, tipo: string): string {
   return '99';
 }
 
+/**
+ * El SDK de Facturapi (v6) entrega el archivo como stream de Node, o como Blob si no puede; nunca
+ * como bytes, así que `Buffer.from` fallaba con ERR_INVALID_ARG_TYPE.
+ */
+export async function aBuffer(archivo: unknown): Promise<Buffer> {
+  if (Buffer.isBuffer(archivo)) return archivo;
+  if (archivo instanceof Uint8Array) return Buffer.from(archivo);
+  if (archivo instanceof ArrayBuffer) return Buffer.from(archivo);
+  if (archivo instanceof Blob) return Buffer.from(await archivo.arrayBuffer());
+  if (
+    archivo &&
+    typeof (archivo as AsyncIterable<unknown>)[Symbol.asyncIterator] ===
+      'function'
+  ) {
+    const partes: Buffer[] = [];
+    for await (const parte of archivo as AsyncIterable<Uint8Array | string>)
+      partes.push(
+        typeof parte === 'string' ? Buffer.from(parte) : Buffer.from(parte),
+      );
+    return Buffer.concat(partes);
+  }
+  throw new Error('Facturapi devolvió el archivo en un formato desconocido.');
+}
+
 @Injectable()
 export class PagosService {
   private stripe: Stripe;
@@ -1280,10 +1304,10 @@ export class PagosService {
         'Esta factura no tiene un ID de Facturapi asociado.',
       );
     }
-    const archivo =
+    const archivo: unknown =
       tipo === 'pdf'
         ? await this.facturapi.invoices.downloadPdf(facturapiInvoiceId)
         : await this.facturapi.invoices.downloadXml(facturapiInvoiceId);
-    return Buffer.from(archivo as unknown as Uint8Array);
+    return aBuffer(archivo);
   }
 }
