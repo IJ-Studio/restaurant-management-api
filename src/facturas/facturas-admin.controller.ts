@@ -9,8 +9,10 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -41,6 +43,26 @@ export class FacturasAdminController {
         'Elige el motivo: 02 (con errores, se vuelve a emitir) o 03 (la operación no se realizó).',
       );
     return this.pagos.cancelarFactura(id, motivo);
+  }
+
+  /** `GET /facturas/:id/descargar?tipo=pdf|xml`: el archivo timbrado, directo de Facturapi. */
+  @Get(':id/descargar')
+  async descargar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('tipo') tipo: unknown,
+    @Res() res: Response,
+  ) {
+    const formato = tipo === 'xml' ? 'xml' : 'pdf';
+    const archivo = await this.pagos.descargarFacturaAdmin(id, formato);
+    res.setHeader(
+      'Content-Type',
+      formato === 'pdf' ? 'application/pdf' : 'application/xml',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=factura-${id}.${formato}`,
+    );
+    res.send(archivo);
   }
 
   @Get()
