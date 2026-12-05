@@ -16,6 +16,7 @@ import { ROLES } from '../common/constants/roles';
 /** Carpeta fija de Cloudinary por destino: quien sube no elige dónde. */
 const CARPETAS = {
   platillos: 'ElQuijote/menu',
+  categorias: 'ElQuijote/categorias',
   promociones: 'ElQuijote/promociones',
   landing: 'ElQuijote/landing',
 } as const;

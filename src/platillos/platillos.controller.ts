@@ -27,6 +27,7 @@ import { ActiveUser } from 'src/auth/decorators/active-user.decorator';
 import type { ActiveUserData } from 'src/common/interfaces/active-user-data.interface';
 import { createStrictValidationPipe } from 'src/common/config/validation.config';
 import { ActualizarPlatilloDto, CrearPlatilloDto } from './dto/platillo.dto';
+import { ActualizarCategoriaDto } from './dto/categoria.dto';
 
 type UploadedCsvFile = {
   originalname: string;
@@ -176,6 +177,15 @@ export class PlatillosController {
   @Post()
   crear(@Body(createStrictValidationPipe()) dto: CrearPlatilloDto) {
     return this.platillosService.crear(dto);
+  }
+
+  /** Foto de una categoría de la carta; va antes de `:id` para que no se confundan las rutas. */
+  @Patch('categorias/:id')
+  actualizarCategoria(
+    @Param('id', ParseIntPipe) id: number,
+    @Body(createStrictValidationPipe()) dto: ActualizarCategoriaDto,
+  ) {
+    return this.platillosService.actualizarCategoria(id, dto);
   }
 
   @Patch(':id')
