@@ -12,6 +12,7 @@ import {
   type ActualizarPlatilloDto,
   type CrearPlatilloDto,
 } from './dto/platillo.dto';
+import { type ActualizarCategoriaDto } from './dto/categoria.dto';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { DRIZZLE } from '../database/drizzle/constants';
 import * as schema from '../database/schema/public.schema';
@@ -669,6 +670,21 @@ export class PlatillosService {
       .returning({ id: schema.platillos.id });
     if (filas.length === 0)
       throw new NotFoundException('El platillo no existe.');
+    return { success: true };
+  }
+
+  /** Foto de una categoría de la carta (`null` la quita). */
+  async actualizarCategoria(
+    id: number,
+    dto: ActualizarCategoriaDto,
+  ): Promise<{ success: true }> {
+    const filas = await this.db
+      .update(schema.categoriasMenu)
+      .set({ imagenUrl: dto.imagen_url })
+      .where(eq(schema.categoriasMenu.id, id))
+      .returning({ id: schema.categoriasMenu.id });
+    if (filas.length === 0)
+      throw new NotFoundException('La categoría no existe.');
     return { success: true };
   }
 
