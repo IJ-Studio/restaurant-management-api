@@ -10,6 +10,7 @@ export const USERS_DEFAULT_LIMIT = 50;
  * Paginación por cursor de `GET /users`: `cursor` es el último `id` de la página anterior.
  * La respuesta sigue siendo un arreglo y el siguiente cursor va en `X-Next-Cursor`.
  * `incluirInactivos=true` añade a quienes se dio de baja, para poder reactivarlos.
+ * `soloPersonal=true` deja fuera a los clientes de la web (el panel de usuarios es del personal).
  */
 export class GetUsersQueryDto {
   @IsOptional()
@@ -31,4 +32,11 @@ export class GetUsersQueryDto {
   )
   @IsBoolean()
   readonly incluirInactivos?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  readonly soloPersonal?: boolean;
 }
