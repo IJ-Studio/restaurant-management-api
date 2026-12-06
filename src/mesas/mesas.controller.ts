@@ -20,6 +20,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { createStrictValidationPipe } from '../common/config/validation.config';
 import { ROLES } from '../common/constants/roles';
 import type { ActiveUserData } from '../common/interfaces/active-user-data.interface';
+import { AreaDto } from './area.dto';
 import { MesaDto } from './mesa.dto';
 import { MesasService } from './mesas.service';
 
@@ -47,6 +48,35 @@ export class MesasController {
   @Get('admin/areas')
   areas() {
     return this.mesasService.areas();
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Post('admin/areas')
+  crearArea(@Body(createStrictValidationPipe()) dto: AreaDto) {
+    return this.mesasService.crearArea(dto);
+  }
+
+  @Roles(ROLES.ADMIN)
+  @Patch('admin/areas/:id')
+  actualizarArea(
+    @Param('id', ParseIntPipe) id: number,
+    @Body(createStrictValidationPipe()) dto: AreaDto,
+  ) {
+    return this.mesasService.actualizarArea(id, dto);
+  }
+
+  /** Con mesas asignadas se desactiva; si no, se archiva y se borra. */
+  @Roles(ROLES.ADMIN)
+  @Delete('admin/areas/:id')
+  eliminarArea(
+    @Param('id', ParseIntPipe) id: number,
+    @ActiveUser() usuario: ActiveUserData,
+    @Query('motivo') motivo?: string,
+  ) {
+    return this.mesasService.eliminarArea(id, {
+      motivo,
+      autorId: Number(usuario.id),
+    });
   }
 
   @Roles(ROLES.ADMIN)
