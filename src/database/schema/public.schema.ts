@@ -1791,6 +1791,10 @@ export const promociones = pgTable('promociones', {
   precioDescuento: numeric('precio_descuento', { precision: 10, scale: 2 }),
   imagenUrl: text('imagen_url'),
   imagenPublicId: text('imagen_public_id'),
+  /** Categoría de la carta en la que se agrupa; nula = «Sin categoría». */
+  categoriaId: integer('categoria_id').references(() => categoriasMenu.id, {
+    onDelete: 'set null',
+  }),
   activa: boolean().default(true).notNull(),
   orden: integer().default(0).notNull(),
   fechaInicio: date('fecha_inicio'),
