@@ -82,6 +82,8 @@ export class FacturasAdminController {
     @Query('pagina', new DefaultValuePipe(1), ParseIntPipe) pagina: number,
     @Query('estatus') estatus?: string,
     @Query('q') busqueda?: string,
+    @Query('desde') desde?: string,
+    @Query('hasta') hasta?: string,
   ) {
     if (pagina < 1) throw new BadRequestException('Página no válida.');
     // `?estatus=a&estatus=b` llega como arreglo: solo se acepta un texto.
@@ -95,6 +97,17 @@ export class FacturasAdminController {
       (typeof busqueda !== 'string' || busqueda.length > 100)
     )
       throw new BadRequestException('Búsqueda no válida.');
-    return this.servicio.listar({ pagina, estatus, busqueda });
+    // Día local de México, `AAAA-MM-DD`: la web pide «solo hoy» por defecto.
+    for (const dia of [desde, hasta])
+      if (dia !== undefined && !diaValido(dia))
+        throw new BadRequestException('Fecha no válida (AAAA-MM-DD).');
+    return this.servicio.listar({ pagina, estatus, busqueda, desde, hasta });
   }
+}
+
+/** `AAAA-MM-DD` que existe en el calendario (rechaza 2026-02-31). */
+function diaValido(dia: unknown): boolean {
+  if (typeof dia !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dia)) return false;
+  const fecha = new Date(`${dia}T00:00:00Z`);
+  return !Number.isNaN(fecha.getTime()) && fecha.toISOString().startsWith(dia);
 }
