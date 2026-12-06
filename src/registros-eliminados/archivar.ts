@@ -15,6 +15,7 @@ export const TABLAS_ARCHIVABLES = [
   'inventario_proveedores',
   'inventario_ordenes',
   'mesas',
+  'areas_salon',
 ] as const;
 export type TablaArchivable = (typeof TABLAS_ARCHIVABLES)[number];
 
