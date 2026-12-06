@@ -115,28 +115,43 @@ export class MesasService {
     if (Object.keys(cambios).length === 0)
       throw new BadRequestException('No hay cambios que guardar.');
     const fila = await this.guardarArea(() =>
-      this.db
-        .update(areasSalon)
-        .set(cambios)
-        .where(eq(areasSalon.id, id))
-        .returning(),
+      this.db.transaction(async (tx) => {
+        const filas = await tx
+          .update(areasSalon)
+          .set(cambios)
+          .where(eq(areasSalon.id, id))
+          .returning();
+        // Al desactivar, sus mesas quedan «por asignar»; al reactivar no regresan solas.
+        if (filas.length > 0 && cambios.activa === false)
+          await tx
+            .update(mesas)
+            .set({ areaId: null })
+            .where(eq(mesas.areaId, id));
+        return filas;
+      }),
     );
     if (!fila) throw new NotFoundException('La zona no existe.');
     return fila;
   }
 
-  /** Una zona con mesas no se borra: se desactiva y las mesas la conservan. */
+  /** Una zona con mesas no se borra: se desactiva y sus mesas quedan por asignar (`area_id` nulo). */
   async eliminarArea(id: number, baja: DatosBaja) {
     const area = (await this.areas()).find((a) => a.id === id);
     if (!area) throw new NotFoundException('La zona no existe.');
     if (area.mesas > 0) {
-      await this.db
-        .update(areasSalon)
-        .set({ activa: false })
-        .where(eq(areasSalon.id, id));
+      await this.db.transaction(async (tx) => {
+        await tx
+          .update(areasSalon)
+          .set({ activa: false })
+          .where(eq(areasSalon.id, id));
+        await tx
+          .update(mesas)
+          .set({ areaId: null })
+          .where(eq(mesas.areaId, id));
+      });
       return {
         resultado: 'desactivada' as const,
-        message: `La zona tiene ${area.mesas} mesa(s): se desactivó en lugar de borrarla.`,
+        message: `La zona tiene ${area.mesas} mesa(s): se desactivó en lugar de borrarla y sus mesas quedaron por asignar.`,
       };
     }
     await archivarYBorrar(this.db, 'areas_salon', id, baja);
