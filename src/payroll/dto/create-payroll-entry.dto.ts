@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -41,4 +42,11 @@ export class CreatePayrollEntryDto {
   @IsString()
   @TextoMax(60)
   readonly department?: string;
+
+  /** Cuenta de acceso del empleado (de ahí sale su correo); `null` la desenlaza. */
+  @ApiProperty({ example: 12, required: false, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  readonly userId?: number | null;
 }

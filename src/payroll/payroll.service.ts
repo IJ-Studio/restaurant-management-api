@@ -10,6 +10,7 @@ import {
   empleados,
   puestos,
   departamentos,
+  users,
 } from '../database/schema/public.schema';
 import { CreatePayrollEntryDto } from './dto/create-payroll-entry.dto';
 import { UpdatePayrollEntryDto } from './dto/update-payroll-entry.dto';
@@ -22,6 +23,8 @@ const selection = {
   role: puestos.nombre,
   weeklyPay: puestos.salarioBase,
   department: departamentos.nombre,
+  userId: empleados.userId,
+  email: users.email,
 };
 
 function toEntry(row: {
@@ -31,6 +34,8 @@ function toEntry(row: {
   role: string | null;
   weeklyPay: string | null;
   department: string | null;
+  userId: number | null;
+  email: string | null;
 }) {
   return {
     id: row.id,
@@ -39,6 +44,9 @@ function toEntry(row: {
     role: row.role ?? '',
     weeklyPay: row.weeklyPay ? Number(row.weeklyPay) : 0,
     department: row.department ?? null,
+    // Cuenta de acceso enlazada (si la hay): de ahí sale el correo.
+    userId: row.userId ?? null,
+    email: row.email ?? null,
   };
 }
 
@@ -54,6 +62,7 @@ export class PayrollService {
       .from(empleados)
       .leftJoin(puestos, eq(empleados.puestoId, puestos.id))
       .leftJoin(departamentos, eq(puestos.departamentoId, departamentos.id))
+      .leftJoin(users, eq(empleados.userId, users.id))
       .where(isNotNull(empleados.puestoId));
 
     return rows.map(toEntry);
@@ -65,6 +74,7 @@ export class PayrollService {
       .from(empleados)
       .leftJoin(puestos, eq(empleados.puestoId, puestos.id))
       .leftJoin(departamentos, eq(puestos.departamentoId, departamentos.id))
+      .leftJoin(users, eq(empleados.userId, users.id))
       .where(eq(empleados.id, id));
 
     if (!row) throw new NotFoundException('Empleado no encontrado');
@@ -105,6 +115,7 @@ export class PayrollService {
         puestoId: puesto.id,
         nombre: dto.name,
         activo: dto.active ?? true,
+        userId: dto.userId ?? null,
       })
       .returning();
 
@@ -119,12 +130,17 @@ export class PayrollService {
 
     if (!empleado) throw new NotFoundException('Empleado no encontrado');
 
-    if (dto.name !== undefined || dto.active !== undefined) {
+    if (
+      dto.name !== undefined ||
+      dto.active !== undefined ||
+      dto.userId !== undefined
+    ) {
       await this.db
         .update(empleados)
         .set({
           ...(dto.name !== undefined && { nombre: dto.name }),
           ...(dto.active !== undefined && { activo: dto.active }),
+          ...(dto.userId !== undefined && { userId: dto.userId }),
         })
         .where(eq(empleados.id, id));
     }
