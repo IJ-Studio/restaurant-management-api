@@ -23,6 +23,7 @@ import {
   archivarYBorrar,
   type DatosBaja,
 } from '../registros-eliminados/archivar';
+import type { AreaDto } from './area.dto';
 import type { MesaDto } from './mesa.dto';
 
 /** Reservaciones que todavía van a ocurrir. */
@@ -89,9 +90,70 @@ export class MesasService {
         id: areasSalon.id,
         nombre: areasSalon.nombre,
         activa: areasSalon.activa,
+        descripcion: areasSalon.descripcion,
+        piso: areasSalon.piso,
+        mesas: sql<number>`(select count(*)::int from ${mesas}
+          where ${mesas.areaId} = ${areasSalon.id})`,
       })
       .from(areasSalon)
       .orderBy(asc(areasSalon.nombre));
+  }
+
+  async crearArea(dto: AreaDto) {
+    if (!dto.nombre)
+      throw new BadRequestException('Escribe el nombre de la zona.');
+    return this.guardarArea(() =>
+      this.db
+        .insert(areasSalon)
+        .values({ ...definidos(dto), nombre: dto.nombre! })
+        .returning(),
+    );
+  }
+
+  async actualizarArea(id: number, dto: AreaDto) {
+    const cambios = definidos(dto);
+    if (Object.keys(cambios).length === 0)
+      throw new BadRequestException('No hay cambios que guardar.');
+    const fila = await this.guardarArea(() =>
+      this.db
+        .update(areasSalon)
+        .set(cambios)
+        .where(eq(areasSalon.id, id))
+        .returning(),
+    );
+    if (!fila) throw new NotFoundException('La zona no existe.');
+    return fila;
+  }
+
+  /** Una zona con mesas no se borra: se desactiva y las mesas la conservan. */
+  async eliminarArea(id: number, baja: DatosBaja) {
+    const area = (await this.areas()).find((a) => a.id === id);
+    if (!area) throw new NotFoundException('La zona no existe.');
+    if (area.mesas > 0) {
+      await this.db
+        .update(areasSalon)
+        .set({ activa: false })
+        .where(eq(areasSalon.id, id));
+      return {
+        resultado: 'desactivada' as const,
+        message: `La zona tiene ${area.mesas} mesa(s): se desactivó en lugar de borrarla.`,
+      };
+    }
+    await archivarYBorrar(this.db, 'areas_salon', id, baja);
+    return { resultado: 'eliminada' as const, message: 'Zona eliminada.' };
+  }
+
+  private async guardarArea(
+    escribir: () => Promise<(typeof areasSalon.$inferSelect)[]>,
+  ) {
+    try {
+      const [fila] = await escribir();
+      return fila;
+    } catch (error) {
+      if (esDuplicado(error))
+        throw new ConflictException('Ya hay una zona con ese nombre.');
+      throw error;
+    }
   }
 
   async crear(dto: MesaDto) {
