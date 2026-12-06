@@ -500,6 +500,16 @@ export const restaurante = pgTable('restaurante', {
   }).defaultNow(),
   duracionReservaDefault: integer('duracion_reserva_default').default(90),
   diasConfirmacion: integer('dias_confirmacion').default(3),
+  // Nómina global: cada cuánto se paga y qué % de la propina retiene el restaurante.
+  frecuenciaPago: varchar('frecuencia_pago', { length: 10 })
+    .default('quincenal')
+    .notNull(),
+  propinaRetenidaPct: numeric('propina_retenida_pct', {
+    precision: 5,
+    scale: 2,
+  })
+    .default('0')
+    .notNull(),
 });
 
 export const horarios = pgTable(
