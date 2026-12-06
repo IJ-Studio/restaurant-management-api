@@ -18,8 +18,14 @@ export class FacturasAdminService {
     pagina: number;
     estatus?: string;
     busqueda?: string;
+    /** Días locales de México (`AAAA-MM-DD`), ambos incluidos. */
+    desde?: string;
+    hasta?: string;
   }) {
     const condiciones: SQL[] = [];
+    const diaLocal = sql`(${facturas.fechaEmision} AT TIME ZONE 'America/Mexico_City')::date`;
+    if (filtro.desde) condiciones.push(sql`${diaLocal} >= ${filtro.desde}::date`);
+    if (filtro.hasta) condiciones.push(sql`${diaLocal} <= ${filtro.hasta}::date`);
     if (filtro.estatus) condiciones.push(eq(facturas.estatus, filtro.estatus));
     const q = filtro.busqueda?.trim();
     if (q) {
