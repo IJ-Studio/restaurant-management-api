@@ -68,6 +68,12 @@ class CamposPromocion {
   readonly imagen_public_id?: string | null;
 
   @IsOptional()
+  @ValidateIf(noNulo)
+  @IsInt()
+  @Min(1)
+  readonly categoria_id?: number | null;
+
+  @IsOptional()
   @IsBoolean()
   readonly activa?: boolean;
 
